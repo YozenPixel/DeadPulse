@@ -1,0 +1,20 @@
+{
+  "name": "dealpulse-monorepo",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend",
+    "crawler-service",
+    "analytics-service",
+    "notification-service"
+  ],
+  "scripts": {
+    "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install && cd ../crawler-service && npm install && cd ../analytics-service && npm install && cd ../notification-service && npm install",
+    "build:all": "npm run build --workspaces",
+    "start:backend": "cd backend && npm run start:dev",
+    "start:frontend": "cd frontend && npm run dev",
+    "db:up": "docker compose -f infrastructure/docker-compose.yml up -d db",
+    "db:down": "docker compose -f infrastructure/docker-compose.yml down",
+    "db:setup": "npm run db:up && cd backend && npm run db:push && npm run db:seed"
+  }
+}

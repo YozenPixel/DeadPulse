@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" class="h-full antialiased">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DealPulse | Premium AI Price Monitoring &amp; Analytics</title>
+    <meta
+      name="description"
+      content="Aggregated e-commerce pricing, AI-powered promotion detection, and personalized price drop alerts for millions of products."
+    />
+    <meta
+      name="keywords"
+      content="price monitoring, e-commerce analytics, promotion detection, price drop alerts"
+    />
+    <meta name="author" content="DealPulse Team" />
+    <meta property="og:title" content="DealPulse | Premium AI Price Monitoring" />
+    <meta
+      property="og:description"
+      content="Save money with smart, AI-powered price drop alerts and market insights."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DealPulse" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="DealPulse | Premium AI Price Monitoring" />
+    <meta
+      name="twitter:description"
+      content="Save money with smart, AI-powered price drop alerts."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        var c = document.cookie.match(
+          new RegExp("(^| )dealpulse-theme=([^;]+)")
+        );
+        var theme = c ? c[2] : null;
+        if (!theme) {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        }
+        if (theme === "dark") {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
+  </head>
+  <body class="min-h-full flex flex-col">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
