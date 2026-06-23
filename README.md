@@ -254,9 +254,3 @@ The backend exposes a REST API (port 4000) with WebSocket endpoints for real-tim
 4. Push to your fork and submit a pull request.
 
 Please ensure tests pass and linting is clean before submitting.
-
----
-
-## License
-
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
