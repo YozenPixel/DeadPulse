@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ProductsService } from './products.service';
-import { ProductsGateway } from './products.gateway';
+import { IngestionService } from './ingestion.service';
 import { ProductsController } from './products.controller';
+import { PrismaModule } from '../prisma/prisma.module';
+import { AlertsModule } from '../alerts/alerts.module';
 
 @Module({
+  imports: [PrismaModule, AlertsModule],
   controllers: [ProductsController],
-  providers: [ProductsGateway, ProductsService],
+  providers: [ProductsService, IngestionService],
+  exports: [ProductsService, IngestionService],
 })
 export class ProductsModule {}

@@ -1,10 +1,22 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ProductsService } from './products.service';
+import { IngestionService, IngestItemDto } from './ingestion.service';
 import { mapProductToDto } from './products.mapper';
 
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly ingestionService: IngestionService,
+  ) {}
 
   @Get()
   async findAll(
@@ -31,5 +43,18 @@ export class ProductsController {
     const product = await this.productsService.findOne(id);
     if (!product) return null;
     return mapProductToDto(product);
+  }
+
+  @Post('ingest')
+  async ingestBatch(@Body() items: IngestItemDto[]) {
+    return this.ingestionService.ingestBatch(Array.isArray(items) ? items : [items]);
+  }
+
+  @Post(':id/prices')
+  async recordPrice(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('price') price: number,
+  ) {
+    return this.ingestionService.recordPrice(id, price);
   }
 }

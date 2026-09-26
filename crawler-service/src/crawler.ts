@@ -1,27 +1,31 @@
 import { chromium } from 'playwright';
 
 export interface ScrapeResult {
+  sku: string;
   price: number;
   currency: string;
   name: string;
 }
 
 export class WebCrawler {
-  async scrapeProduct(url: string): Promise<ScrapeResult> {
+  async scrapeProduct(url: string, sku?: string): Promise<ScrapeResult> {
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
-    
+
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded' });
 
-      // Improved selector logic (placeholder example)
-      const priceElement = await page.waitForSelector('.product-price', { timeout: 5000 });
-      const priceText = await priceElement.innerText();
-      
-      const name = await page.title();
+      // Selector fallback strategy
+      const priceElement = await page.waitForSelector('.product-price, [data-price], .price', {
+        timeout: 5000,
+      });
+      const priceText = priceElement ? await priceElement.innerText() : '0';
+      const name = (await page.title()) || 'Unknown Product';
+      const cleanSku = sku || url.split('/').filter(Boolean).pop() || 'item-unknown';
 
       return {
-        price: parseFloat(priceText.replace(/[^0-9.]/g, '')),
+        sku: cleanSku,
+        price: parseFloat(priceText.replace(/[^0-9.]/g, '')) || 0,
         currency: 'EUR',
         name,
       };
@@ -31,5 +35,30 @@ export class WebCrawler {
     } finally {
       await browser.close();
     }
+  }
+
+  async scrapeAndIngest(
+    url: string,
+    sku: string,
+    apiUrl: string = process.env.API_URL ?? 'http://localhost:4000',
+  ) {
+    const result = await this.scrapeProduct(url, sku);
+    const response = await fetch(`${apiUrl}/products/ingest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([
+        {
+          sku: result.sku,
+          name: result.name,
+          price: result.price,
+        },
+      ]),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to ingest product price (${response.status})`);
+    }
+
+    return response.json();
   }
 }
