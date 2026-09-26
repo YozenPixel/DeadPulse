@@ -1,9 +1,15 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
+import dotenv from 'dotenv';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { validateEnvironment } from './common/config/env.validation';
+
+// Load and strictly validate environment variables before booting
+dotenv.config();
+const env = validateEnvironment(process.env);
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -21,8 +27,8 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
 
   // CORS Hardening
-  const allowedOrigins = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
+  const allowedOrigins = env.CORS_ORIGIN
+    ? env.CORS_ORIGIN.split(',').map((o) => o.trim())
     : [
         'http://localhost:3000',
         'http://localhost:5173',
@@ -51,8 +57,7 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.PORT ?? 4000;
-  await app.listen(port);
-  console.log(`DealPulse API listening on http://localhost:${port}`);
+  await app.listen(env.PORT);
+  console.log(`DealPulse API listening on http://localhost:${env.PORT}`);
 }
 void bootstrap();
