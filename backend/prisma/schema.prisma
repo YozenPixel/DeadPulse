@@ -31,14 +31,31 @@ model PriceHistory {
 }
 
 model PriceAlert {
-  id          Int      @id @default(autoincrement())
-  email       String
-  productId   Int?
-  productName String
-  targetPrice Decimal?
-  createdAt   DateTime @default(now())
+  id             Int               @id @default(autoincrement())
+  email          String
+  productId      Int?
+  productName    String
+  targetPrice    Decimal?
+  createdAt      DateTime          @default(now())
+  lastNotifiedAt DateTime?
+  isActive       Boolean           @default(true)
+  notifications  NotificationLog[]
 
   @@index([email])
   @@index([productId])
   @@index([createdAt])
+}
+
+model NotificationLog {
+  id        Int         @id @default(autoincrement())
+  alertId   Int?
+  alert     PriceAlert? @relation(fields: [alertId], references: [id], onDelete: SetNull)
+  email     String
+  subject   String
+  message   String
+  status    String      @default("SENT")
+  sentAt    DateTime    @default(now())
+
+  @@index([email])
+  @@index([sentAt])
 }
