@@ -1,81 +1,101 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateProductDto } from './dto/create-product.dto';
-import { UpdateProductDto } from './dto/update-product.dto';
-import type { Product, PriceHistory } from '@prisma/client';
+import type { Product, PriceHistory, Prisma } from '@prisma/client';
 
-type ProductWithPrices = Product & { prices: PriceHistory[] };
+export type ProductWithPrices = Product & { prices: PriceHistory[] };
+
+export interface FindAllProductsParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  category?: string;
+}
+
+export interface PaginatedProductsResult {
+  data: ProductWithPrices[];
+  pagination: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+}
 
 @Injectable()
 export class ProductsService {
-  private cache: {
-    data: ProductWithPrices[] | null;
-    timestamp: number;
-    ttl: number; // milliseconds
-  } = {
-    data: null,
-    timestamp: 0,
-    ttl: 30000, // 30 seconds
-  };
+  private cache = new Map<string, { data: PaginatedProductsResult; timestamp: number }>();
+  private readonly ttl = 30000; // 30 seconds cache
 
   constructor(private readonly prisma: PrismaService) {}
 
-  create(createProductDto: CreateProductDto) {
-    this.invalidateCache();
-    return this.prisma.product.create({
-      data: createProductDto,
-      include: { prices: true },
-    });
-  }
+  async findAll(params: FindAllProductsParams = {}): Promise<PaginatedProductsResult> {
+    const page = Math.max(1, Number(params.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(params.limit) || 20));
+    const search = params.search?.trim();
+    const category = params.category?.trim();
 
-  async findAll() {
+    const cacheKey = `${page}:${limit}:${search || ''}:${category || ''}`;
     const now = Date.now();
-    if (this.cache.data && now - this.cache.timestamp < this.cache.ttl) {
-      return this.cache.data;
+    const cached = this.cache.get(cacheKey);
+
+    if (cached && now - cached.timestamp < this.ttl) {
+      return cached.data;
     }
 
-    const data = await this.prisma.product.findMany({
+    const where: Prisma.ProductWhereInput = {};
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { sku: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    if (category) {
+      where.sku = { startsWith: category.toLowerCase(), mode: 'insensitive' };
+    }
+
+    const [total, data] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        include: {
+          prices: {
+            orderBy: { date: 'asc' },
+          },
+        },
+        orderBy: { id: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    const result: PaginatedProductsResult = {
+      data,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+    };
+
+    this.cache.set(cacheKey, { data: result, timestamp: now });
+    return result;
+  }
+
+  async findOne(id: number): Promise<ProductWithPrices | null> {
+    return this.prisma.product.findUnique({
+      where: { id },
       include: {
         prices: {
           orderBy: { date: 'asc' },
         },
       },
-      orderBy: { id: 'asc' },
-    });
-
-    this.cache.data = data;
-    this.cache.timestamp = now;
-
-    return data;
-  }
-
-  findOne(id: number) {
-    return this.prisma.product.findUnique({
-      where: { id },
-      include: { prices: true },
     });
   }
 
-  update(id: number, updateProductDto: UpdateProductDto) {
-    this.invalidateCache();
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id: __, ...data } = updateProductDto;
-    return this.prisma.product.update({
-      where: { id },
-      data,
-      include: { prices: true },
-    });
-  }
-
-  remove(id: number) {
-    this.invalidateCache();
-    return this.prisma.product.delete({
-      where: { id },
-    });
-  }
-
-  private invalidateCache() {
-    this.cache.data = null;
-    this.cache.timestamp = 0;
+  invalidateCache() {
+    this.cache.clear();
   }
 }

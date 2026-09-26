@@ -13,10 +13,12 @@ model User {
 }
 
 model Product {
-  id    Int     @id @default(autoincrement())
-  name  String
-  sku   String  @unique
+  id     Int            @id @default(autoincrement())
+  name   String
+  sku    String         @unique
   prices PriceHistory[]
+
+  @@index([name])
 }
 
 model PriceHistory {
@@ -28,6 +30,7 @@ model PriceHistory {
 
   @@index([productId])
   @@index([date])
+  @@index([productId, date])
 }
 
 model PriceAlert {
