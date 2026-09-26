@@ -5,16 +5,19 @@
     "frontend",
     "backend",
     "crawler-service",
-    "analytics-service",
-    "notification-service"
+    "analytics-service"
   ],
   "scripts": {
-    "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install && cd ../crawler-service && npm install && cd ../analytics-service && npm install && cd ../notification-service && npm install",
+    "install:all": "npm install",
     "build:all": "npm run build --workspaces",
-    "start:backend": "cd backend && npm run start:dev",
-    "start:frontend": "cd frontend && npm run dev",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "npm run test --workspace=backend",
+    "test:frontend": "npm run test --workspace=frontend",
+    "lint:all": "npm run lint --workspaces",
+    "start:backend": "npm run start:dev --workspace=backend",
+    "start:frontend": "npm run dev --workspace=frontend",
     "db:up": "docker compose -f infrastructure/docker-compose.yml up -d db",
     "db:down": "docker compose -f infrastructure/docker-compose.yml down",
-    "db:setup": "npm run db:up && cd backend && npm run db:push && npm run db:seed"
+    "db:setup": "npm run db:up && npm run db:push --workspace=backend && npm run db:seed --workspace=backend"
   }
 }
