@@ -1,19 +1,19 @@
 # DealPulse
 
-**AI-Powered E-Commerce Price Monitoring & Analytics Platform**
+**Plateforme de Surveillance des Prix et d'Alertes E-Commerce**
 
-DealPulse aggregates prices across millions of products, detects promotions, and predicts price drops using machine learning — so users always buy at the right time. Built as a monorepo with a React frontend, NestJS API layer, and specialized microservices.
+DealPulse agrège les historiques de prix, calcule les tendances de marché et notifie automatiquement les utilisateurs dès qu'un produit atteint leur prix cible. Construit en monorepo TypeScript avec un frontend moderne (Vite + React 19) et une API robuste (NestJS 11 + Prisma 7 + PostgreSQL 16).
 
 ---
 
-## Features
+## Fonctionnalités Principales
 
-- **Real-Time Price Aggregation** — Crawl product prices from supported retailers at scale.
-- **AI Price Drop Predictions** — Historical trend analysis forecasts when prices will drop.
-- **Personalized Alerts** — Get notified via email when a product hits your target price.
-- **Market Analytics** — Competitor pricing, promotion detection, and category-wide intelligence.
-- **Live Dashboard** — Real-time WebSocket updates for tracked products.
-- **Premium Reports** — Business intelligence and market analysis (Stripe-gated).
+- **Suivi et Historique des Prix** — Consultation des évolutions de prix dans le temps avec calcul automatique de tendance (hausse/baisse en pourcentage).
+- **Moteur d'Alertes Personnalisées** — Définition de seuils de prix cibles par produit avec moteur d'évaluation automatique et dispatch de notifications (simulées via `MailerService` avec journal d'audit).
+- **Pipeline d'Ingestion & Scraping** — Endpoint d'ingestion par lots (`POST /products/ingest`) et connecteur crawler (Playwright) déclenchant immédiatement la réévaluation des alertes en cas de baisse.
+- **Tableau de Bord Réactif** — Interface avec recherche instantanée, mode sombre/clair, graphiques sparkline SVG accessibles et état serveur synchronisé via TanStack Query.
+- **Sécurité & Résilience** — En-têtes HTTP de sécurité (`helmet`), protection contre le brute-force (`@nestjs/throttler`), validation stricte des DTOs et validation de configuration au démarrage.
+- **Performance & Observabilité** — Pagination serveur (`page`/`limit`), filtrage en base de données, cache en mémoire et intercepteur de latence/journalisation HTTP.
 
 ---
 
@@ -21,236 +21,143 @@ DealPulse aggregates prices across millions of products, detects promotions, and
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Frontend (Vite + React)               │
-│  TanStack Query · Zustand · Tailwind CSS · shadcn/ui    │
-└────────────────────┬────────────────────────────────────┘
-                     │ HTTP / WebSocket
-┌────────────────────▼────────────────────────────────────┐
-│               Backend API (NestJS)                       │
-│  REST · WebSocket · Validation · CORS                   │
-└──┬───────────────┬───────────────┬──────────────────────┘
-   │               │               │
-   ▼               ▼               ▼
-┌─────────┐ ┌─────────────┐ ┌───────────────────┐
-│ Crawler  │ │  Analytics  │ │  Notification     │
-│ Service  │ │  Service    │ │  Service          │
-│(Playwright)│ │(AI Engine)  │ │(Email/Push)       │
-└─────────┘ └─────────────┘ └───────────────────┘
-   │               │               │
-   └───────────────┼───────────────┘
-                   ▼
-┌──────────────────────────────────────┐
-│  PostgreSQL · Redis · Elasticsearch  │
-└──────────────────────────────────────┘
+│                  Frontend (Vite + React 19)             │
+│   Tailwind CSS v4 · TanStack Query · Lucide React       │
+└────────────────────────────┬────────────────────────────┘
+                             │ HTTP REST
+┌────────────────────────────▼────────────────────────────┐
+│                  API Backend (NestJS 11)                │
+│   Rate Limiting (Throttler) · Helmet · ValidationPipe   │
+│   Logging Interceptor · AllExceptionsFilter             │
+└─────────────┬─────────────────────────────┬─────────────┘
+              │                             │
+              ▼                             ▼
+┌───────────────────────────┐ ┌───────────────────────────┐
+│     PostgreSQL 16         │ │   Moteur de Notification  │
+│  Prisma ORM (Indexes/Rel) │ │   Evaluation & Mailer     │
+└───────────────────────────┘ └───────────────────────────┘
 ```
 
-### Services
+### Services du Monorepo
 
-| Service | Tech | Purpose |
-|---------|------|---------|
-| `frontend/` | Vite, React 19, TypeScript, Tailwind CSS v4, TanStack Query, Zustand | User dashboard & UI |
-| `backend/` | NestJS, Prisma, PostgreSQL, WebSocket | REST API, data layer, real-time |
-| `crawler-service/` | TypeScript, Playwright | Distributed web scraping |
-| `analytics-service/` | TypeScript | Price prediction, promotion detection, market analysis |
-| `notification-service/` | TBD | Email & push notification delivery |
-
-### Infrastructure
-
-| Tool | Purpose |
-|------|---------|
-| PostgreSQL 16 | Primary database |
-| Redis 7 | Caching & pub/sub |
-| Elasticsearch 8.11 | Full-text search & analytics |
+| Dossier | Rôle & Technologies |
+|---|---|
+| [`frontend/`](file:///c:/Projects/DeadPulse/frontend) | Application web SPA (React 19, Vite, Tailwind CSS v4, TanStack Query, Vitest). |
+| [`backend/`](file:///c:/Projects/DeadPulse/backend) | API REST complète (NestJS 11, Prisma 7, Throttler, Helmet, Jest). |
+| [`crawler-service/`](file:///c:/Projects/DeadPulse/crawler-service) | Service de scraping automatisé (Playwright) connecté à l'API d'ingestion. |
+| [`infrastructure/`](file:///c:/Projects/DeadPulse/infrastructure) | Configuration Docker Compose pour PostgreSQL 16 avec healthcheck et persistance. |
 
 ---
 
-## Tech Stack
+## Pour Commencer
 
-### Frontend
-- **Framework:** React 19, TypeScript
-- **Build Tool:** Vite 6
-- **Styling:** Tailwind CSS v4, PostCSS
-- **State:** TanStack Query (server), Zustand (client)
-- **Routing:** React Router v7
-- **Icons:** Lucide React
-- **UI Primitives:** Radix Slot, class-variance-authority
+### Prérequis
 
-### Backend
-- **Framework:** NestJS 11
-- **ORM:** Prisma 7
-- **Validation:** class-validator, class-transformer
-- **Real-Time:** WebSocket (`@nestjs/websockets`, `@nestjs/platform-socket.io`)
-
-### Services
-- **Crawler:** Playwright 1.61
-- **Analytics:** Custom TypeScript engine
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Node.js** 20+ (with npm)
-- **Docker** & Docker Compose (for PostgreSQL, Redis, Elasticsearch)
+- **Node.js** 20+ (avec npm)
+- **Docker** et Docker Compose (pour PostgreSQL)
 - **Git**
 
 ### Installation
 
 ```bash
-# Clone the repository
-git clone https://github.com/your-org/dealpulse.git
-cd dealpulse
-
-# Install all workspace dependencies
+# Installer toutes les dépendances de tous les workspaces en une seule commande
 npm install
 ```
 
-### Environment Setup
+### Configuration des Variables d'Environnement
 
-The backend requires a `.env` file:
-
+Dans `backend/` :
 ```bash
 cp backend/.env.example backend/.env
 ```
 
-The frontend accepts optional environment via `frontend/.env.local`:
+Contenu par défaut :
+```env
+DATABASE_URL="postgresql://user:password@localhost:5432/dealpulse?schema=public"
+PORT=4000
+CORS_ORIGIN=http://localhost:3000,http://localhost:5173
+```
 
+*(Optionnel)* Dans `frontend/` :
 ```env
 VITE_API_URL=http://localhost:4000
 ```
 
-### Database
+---
+
+## Démarrage Rapide
+
+### 1. Démarrer la Base de Données
 
 ```bash
-# Start PostgreSQL, Redis, and Elasticsearch
+# Démarrer le conteneur PostgreSQL
 npm run db:up
 
-# Push Prisma schema and seed data
-cd backend && npm run db:push && npm run db:seed && cd ..
+# Appliquer le schéma Prisma et insérer les données d'exemple (seed)
+npm run db:setup
 ```
 
-### Development
-
-Start all services in separate terminals:
+### 2. Démarrer le Backend
 
 ```bash
-# Terminal 1 — Backend API (port 4000)
 npm run start:backend
+```
+L'API écoute sur `http://localhost:4000`.
 
-# Terminal 2 — Frontend (port 3000)
+### 3. Démarrer le Frontend
+
+```bash
 npm run start:frontend
 ```
+L'application web s'ouvre sur `http://localhost:3000`.
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+---
 
-### Production Build
+## Référence de l'API REST
+
+### Produits (`/products`)
+
+| Méthode | Endpoint | Description | Paramètres de requête |
+|---|---|---|---|
+| `GET` | `/products` | Liste paginée des produits avec historique de prix | `page`, `limit`, `search`, `category` |
+| `GET` | `/products/:id` | Détails d'un produit par son identifiant | - |
+| `POST` | `/products/ingest` | Ingestion par lots de prix de produits | Corps JSON : `Array<{ sku, name, price, date? }>` |
+| `POST` | `/products/:id/prices` | Enregistre un nouveau prix et vérifie les alertes | Corps JSON : `{ price: number }` |
+
+### Alertes de Prix (`/alerts`)
+
+| Méthode | Endpoint | Description | Paramètres |
+|---|---|---|---|
+| `POST` | `/alerts` | Enregistre une nouvelle alerte de prix | Corps JSON : `{ email, productId, productName, targetPrice? }` |
+| `GET` | `/alerts` | Liste les alertes enregistrées | Optionnel : `?email=...` |
+| `POST` | `/alerts/check` | Déclenche l'évaluation des alertes actives | Optionnel : `{ productId?: number }` |
+| `GET` | `/alerts/history` | Consulte l'historique des notifications envoyées | Optionnel : `?email=...` |
+
+---
+
+## Tests et Assurance Qualité
+
+Le projet intègre une suite de tests automatisés couvrant le backend et le frontend :
 
 ```bash
-npm run build:all
+# Exécuter tous les tests du monorepo
+npm test
+
+# Exécuter uniquement les tests backend (Jest)
+npm run test:backend
+
+# Exécuter uniquement les tests frontend (Vitest)
+npm run test:frontend
+
+# Vérification du typage et du linting
+npm run lint:all
 ```
 
 ---
 
-## Project Structure
+## Roadmap
 
-```
-dealpulse/
-├── frontend/                    # Vite + React SPA
-│   ├── src/
-│   │   ├── components/          # Reusable UI components
-│   │   │   ├── dashboard/       # ProductDashboard, SparklineChart
-│   │   │   └── ui/              # Badge, Button, Card, Input
-│   │   ├── lib/                 # Utilities, constants, mock data
-│   │   ├── pages/               # Route page components
-│   │   ├── providers/           # TanStack Query provider
-│   │   ├── services/            # API client modules
-│   │   └── stores/              # Zustand state stores
-│   ├── index.html
-│   └── vite.config.ts
-├── backend/                     # NestJS API
-│   ├── src/
-│   │   ├── alerts/              # Price alert CRUD + notifications
-│   │   ├── products/            # Product CRUD + WebSocket gateway
-│   │   ├── users/               # User management
-│   │   └── prisma/              # Prisma module & service
-│   └── prisma/
-│       ├── schema.prisma        # Database schema
-│       └── seed.ts              # Seed data
-├── crawler-service/             # Playwright-based web scraper
-│   └── src/crawler.ts
-├── analytics-service/           # AI prediction engine
-│   └── src/engine.ts
-├── notification-service/        # Alert delivery (stub)
-├── infrastructure/              # Docker Compose for data services
-│   └── docker-compose.yml
-├── package.json                 # Monorepo root (npm workspaces)
-└── .gitignore
-```
-
----
-
-## Available Commands
-
-| Command | Description |
-|---------|-------------|
-| `npm run start:backend` | Start NestJS in dev watch mode |
-| `npm run start:frontend` | Start Vite dev server on port 3000 |
-| `npm run build:all` | Build all workspaces |
-| `npm run db:up` | Start Docker data services |
-| `npm run db:down` | Stop Docker data services |
-| `npm run db:setup` | Start DB, push schema, seed data |
-
-### Backend-specific
-
-| Command | Description |
-|---------|-------------|
-| `npm run build` | Compile NestJS |
-| `npm run start:dev` | Watch mode development |
-| `npm run test` | Run unit tests |
-| `npm run test:e2e` | Run end-to-end tests |
-| `npm run db:migrate` | Run Prisma migrations |
-| `npm run db:seed` | Seed database |
-
-### Frontend-specific
-
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start Vite dev server |
-| `npm run build` | Type-check + production build |
-| `npm run preview` | Preview production build |
-| `npm run lint` | Run ESLint |
-
----
-
-## API Overview
-
-The backend exposes a REST API (port 4000) with WebSocket endpoints for real-time updates.
-
-### Key Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/products` | List products with price history |
-| GET | `/products/:id` | Product details |
-| POST | `/alerts` | Create a price alert |
-| GET | `/alerts` | List alerts by email |
-| PATCH | `/alerts/:id` | Update alert target |
-| DELETE | `/alerts/:id` | Delete an alert |
-| GET | `/users/:id` | User details |
-
-### WebSocket
-
-- **Namespace:** `/products`
-- **Events:** `priceUpdate` — real-time price changes for tracked products
-
----
-
-## Contributing
-
-1. Fork the repository.
-2. Create a feature branch: `git checkout -b feat/your-feature`.
-3. Commit changes using conventional commits.
-4. Push to your fork and submit a pull request.
-
-Please ensure tests pass and linting is clean before submitting.
+- [ ] Support d'authentification utilisateur (JWT / OAuth2).
+- [ ] Connecteur d'envoi d'emails réel (Resend, SendGrid ou SMTP).
+- [ ] Webhook de notification (Discord, Slack, Telegram).
+- [ ] Planificateur de tâches intégré (`@nestjs/schedule`) pour ingestion récurrente.

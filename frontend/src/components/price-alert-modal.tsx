@@ -24,12 +24,11 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
 
     if (open) {
       dialog.showModal();
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      /* eslint-disable react-hooks/set-state-in-effect */
       setStatus('idle');
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setMessage('');
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTargetPrice(product ? String(product.price) : '');
+      /* eslint-enable react-hooks/set-state-in-effect */
     } else if (dialog.open) {
       dialog.close();
     }
