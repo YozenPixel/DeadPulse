@@ -1,0 +1,49 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fetchProducts } from './product-service';
+import { mockProducts } from '@/lib/mock-data';
+
+describe('product-service', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns products from API when response is successful', async () => {
+    const fakeApiProducts = [
+      {
+        id: '100',
+        name: 'Test Monitor',
+        category: 'Displays',
+        price: 299,
+        trend: -4,
+        priceHistory: [{ date: 'Jan', price: 310 }],
+      },
+    ];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ products: fakeApiProducts }),
+      }),
+    );
+
+    const result = await fetchProducts();
+    expect(result.source).toBe('api');
+    expect(result.products).toEqual(fakeApiProducts);
+  });
+
+  it('falls back to mockProducts when API is unavailable or throws', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new Error('Network error / Server unreachable')),
+    );
+
+    const result = await fetchProducts();
+    expect(result.source).toBe('mock');
+    expect(result.products).toEqual(mockProducts);
+  });
+});
