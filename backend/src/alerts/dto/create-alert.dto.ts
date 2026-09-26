@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
@@ -14,10 +15,12 @@ export class CreateAlertDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   productId: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(200)
   productName: string;
 
   @IsOptional()

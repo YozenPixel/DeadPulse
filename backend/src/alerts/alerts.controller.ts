@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AlertsService } from './alerts.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 
@@ -6,6 +7,7 @@ import { CreateAlertDto } from './dto/create-alert.dto';
 export class AlertsController {
   constructor(private readonly alertsService: AlertsService) {}
 
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @Post()
   async create(@Body() createAlertDto: CreateAlertDto) {
     return this.alertsService.create(createAlertDto);
@@ -16,6 +18,7 @@ export class AlertsController {
     return this.alertsService.findAll(email);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('check')
   async triggerCheck(@Body('productId') productId?: number) {
     return this.alertsService.checkAlerts(productId);
