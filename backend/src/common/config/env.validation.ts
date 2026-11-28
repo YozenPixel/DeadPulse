@@ -37,6 +37,11 @@ export class EnvironmentVariables {
   @MinLength(16)
   @IsOptional()
   ADMIN_API_KEY?: string;
+
+  /** Listening address. Defaults to loopback outside production. */
+  @IsString()
+  @IsOptional()
+  HOST?: string;
 }
 
 export function validateEnvironment(

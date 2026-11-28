@@ -5,7 +5,10 @@ import dotenv from 'dotenv';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { validateEnvironment } from './common/config/env.validation';
+import {
+  Environment,
+  validateEnvironment,
+} from './common/config/env.validation';
 
 // Load and strictly validate environment variables before booting
 dotenv.config();
@@ -59,7 +62,12 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
 
-  await app.listen(env.PORT);
-  console.log(`DealPulse API listening on http://localhost:${env.PORT}`);
+  // Development is reachable from this machine only
+  const host =
+    env.HOST ??
+    (env.NODE_ENV === Environment.Production ? '0.0.0.0' : '127.0.0.1');
+
+  await app.listen(env.PORT, host);
+  console.log(`DealPulse API listening on http://${host}:${env.PORT}`);
 }
 void bootstrap();
