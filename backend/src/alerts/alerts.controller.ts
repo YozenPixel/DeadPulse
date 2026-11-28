@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AlertsService } from './alerts.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { CheckAlertsDto } from './dto/check-alerts.dto';
+import { EmailQuery } from './dto/email.query';
 import { ApiKeyGuard } from '../common/guards/api-key.guard';
 
 @Controller('alerts')
@@ -17,7 +18,7 @@ export class AlertsController {
 
   @UseGuards(ApiKeyGuard)
   @Get()
-  async findAll(@Query('email') email?: string) {
+  async findAll(@Query() { email }: EmailQuery) {
     return this.alertsService.findAll(email);
   }
 
@@ -30,7 +31,7 @@ export class AlertsController {
 
   @UseGuards(ApiKeyGuard)
   @Get('history')
-  async getHistory(@Query('email') email?: string) {
+  async getHistory(@Query() { email }: EmailQuery) {
     return this.alertsService.getNotificationHistory(email);
   }
 }

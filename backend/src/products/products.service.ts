@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { MAX_PRICE_POINTS } from '../common/constants';
 import type { Product, PriceHistory, Prisma } from '@prisma/client';
 
 export type ProductWithPrices = Product & { prices: PriceHistory[] };
@@ -40,7 +41,8 @@ export class ProductsService {
     const search = params.search?.trim();
     const category = params.category?.trim();
 
-    const cacheKey = `${page}:${limit}:${search || ''}:${category || ''}`;
+    // JSON keeps the fields distinct, whatever characters they contain
+    const cacheKey = JSON.stringify([page, limit, search, category]);
     const now = Date.now();
     const cached = this.cache.get(cacheKey);
 
@@ -66,9 +68,8 @@ export class ProductsService {
       this.prisma.product.findMany({
         where,
         include: {
-          prices: {
-            orderBy: { date: 'asc' },
-          },
+          // Newest points only, so responses stay bounded
+          prices: { orderBy: { date: 'desc' }, take: MAX_PRICE_POINTS },
         },
         orderBy: { id: 'asc' },
         skip: (page - 1) * limit,
@@ -99,9 +100,7 @@ export class ProductsService {
     return this.prisma.product.findUnique({
       where: { id },
       include: {
-        prices: {
-          orderBy: { date: 'asc' },
-        },
+        prices: { orderBy: { date: 'desc' }, take: MAX_PRICE_POINTS },
       },
     });
   }

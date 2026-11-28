@@ -5,8 +5,10 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Max,
   MaxLength,
 } from 'class-validator';
+import { MAX_PRICE } from '../../common/constants';
 
 export class IngestItemDto {
   @IsString()
@@ -21,6 +23,7 @@ export class IngestItemDto {
 
   @IsNumber()
   @IsPositive()
+  @Max(MAX_PRICE)
   price: number;
 
   @IsOptional()

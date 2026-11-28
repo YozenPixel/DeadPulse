@@ -5,7 +5,6 @@ import {
   NotFoundException,
   Param,
   ParseArrayPipe,
-  ParseIntPipe,
   Post,
   Query,
   UseGuards,
@@ -16,6 +15,10 @@ import { IngestItemDto } from './dto/ingest-item.dto';
 import { RecordPriceDto } from './dto/record-price.dto';
 import { ApiKeyGuard } from '../common/guards/api-key.guard';
 import { mapProductToDto } from './products.mapper';
+import { FindProductsQuery } from './dto/find-products.query';
+import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import { MaxItemsPipe } from '../common/pipes/max-items.pipe';
+import { MAX_INGEST_ITEMS } from '../common/constants';
 
 @Controller('products')
 export class ProductsController {
@@ -25,18 +28,8 @@ export class ProductsController {
   ) {}
 
   @Get()
-  async findAll(
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-    @Query('search') search?: string,
-    @Query('category') category?: string,
-  ) {
-    const result = await this.productsService.findAll({
-      page: page ? Number.parseInt(page, 10) : undefined,
-      limit: limit ? Number.parseInt(limit, 10) : undefined,
-      search,
-      category,
-    });
+  async findAll(@Query() query: FindProductsQuery) {
+    const result = await this.productsService.findAll(query);
 
     return {
       products: result.data.map(mapProductToDto),
@@ -45,7 +38,7 @@ export class ProductsController {
   }
 
   @Get(':id')
-  async findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(@Param('id', ParseIdPipe) id: number) {
     const product = await this.productsService.findOne(id);
     if (!product) throw new NotFoundException(`Product #${id} not found`);
     return mapProductToDto(product);
@@ -55,6 +48,7 @@ export class ProductsController {
   @Post('ingest')
   async ingestBatch(
     @Body(
+      new MaxItemsPipe(MAX_INGEST_ITEMS),
       new ParseArrayPipe({
         items: IngestItemDto,
         whitelist: true,
@@ -69,7 +63,7 @@ export class ProductsController {
   @UseGuards(ApiKeyGuard)
   @Post(':id/prices')
   async recordPrice(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIdPipe) id: number,
     @Body() { price }: RecordPriceDto,
   ) {
     return this.ingestionService.recordPrice(id, price);

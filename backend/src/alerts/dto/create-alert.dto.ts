@@ -5,10 +5,12 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { MAX_PRICE } from '../../common/constants';
 
 export class CreateAlertDto {
   @IsEmail()
@@ -35,5 +37,6 @@ export class CreateAlertDto {
   )
   @IsNumber()
   @Min(0)
+  @Max(MAX_PRICE)
   targetPrice?: number;
 }
