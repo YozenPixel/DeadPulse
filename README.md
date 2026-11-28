@@ -234,7 +234,7 @@ Le frontend compilé se trouve dans `frontend/dist/` et se sert comme des fichie
 
 | Méthode | Endpoint | Description | Paramètres |
 |---|---|---|---|
-| `POST` | `/alerts` | Enregistre une nouvelle alerte de prix | Corps JSON : `{ email, productId, productName, targetPrice? }` |
+| `POST` | `/alerts` | Enregistre une nouvelle alerte de prix | Corps JSON : `{ email, productId, targetPrice? }` |
 | `GET` | `/alerts` | Liste les alertes enregistrées | Optionnel : `?email=...` |
 | `POST` | `/alerts/check` | Déclenche l'évaluation des alertes actives | Optionnel : `{ productId?: number }` |
 | `GET` | `/alerts/history` | Consulte l'historique des notifications envoyées | Optionnel : `?email=...` |

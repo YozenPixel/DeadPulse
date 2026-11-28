@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
@@ -22,6 +22,8 @@ interface PriceMatch {
   productName?: string;
 }
 
+const GENERAL_ALERT_NAME = 'DealPulse watchlist';
+
 /** Minimum delay between two notifications for the same alert. */
 const NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -40,11 +42,24 @@ export class AlertsService {
         ? null
         : Number.parseInt(createAlertDto.productId, 10);
 
+    // Never trust a client-supplied name: it ends up in outgoing e-mails
+    let productName = GENERAL_ALERT_NAME;
+    if (productId !== null) {
+      const product = await this.prisma.product.findUnique({
+        where: { id: productId },
+        select: { name: true },
+      });
+      if (!product) {
+        throw new NotFoundException(`Product #${productId} not found`);
+      }
+      productName = product.name;
+    }
+
     const alert = await this.prisma.priceAlert.create({
       data: {
         email: createAlertDto.email,
         productId: Number.isNaN(productId) ? null : productId,
-        productName: createAlertDto.productName,
+        productName,
         targetPrice: createAlertDto.targetPrice ?? null,
         isActive: true,
       },

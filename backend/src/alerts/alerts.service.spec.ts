@@ -14,7 +14,10 @@ function createMocks() {
         update: jest.fn(),
       },
       priceHistory: { findMany: jest.fn() },
-      product: { findMany: jest.fn() },
+      product: {
+        findMany: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({ name: 'iPhone 15' }),
+      },
       notificationLog: { create: jest.fn(), findMany: jest.fn() },
     },
     mailer: {

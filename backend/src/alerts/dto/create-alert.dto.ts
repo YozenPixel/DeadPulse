@@ -24,10 +24,11 @@ export class CreateAlertDto {
   })
   productId: string;
 
+  /** Accepted for compatibility; the server uses its own product name. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(200)
-  productName: string;
+  productName?: string;
 
   @IsOptional()
   @Transform(({ value }) =>

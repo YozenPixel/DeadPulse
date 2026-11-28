@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { stripControlChars } from '../common/utils/sanitize';
 
 export interface SendAlertEmailParams {
   email: string;
@@ -29,13 +30,14 @@ export class MailerService {
       ? ` (Seuil fixé : ${Number(params.targetPrice).toFixed(2)} ${currency})`
       : '';
 
-    const subject = `[DealPulse] Baisse de prix détectée : ${params.productName} à ${formattedPrice} !`;
+    const productName = stripControlChars(params.productName);
+    const subject = `[DealPulse] Baisse de prix détectée : ${productName} à ${formattedPrice} !`;
     const messageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
     const messageContent = [
       `Bonjour,`,
       ``,
-      `Bonne nouvelle ! Le prix de l'article "${params.productName}" que vous surveillez est désormais de ${formattedPrice}${targetPriceStr}.`,
+      `Bonne nouvelle ! Le prix de l'article "${productName}" que vous surveillez est désormais de ${formattedPrice}${targetPriceStr}.`,
       ``,
       `Consultez DealPulse dès maintenant pour profiter de cette offre avant rupture de stock ou remontée des prix.`,
       ``,
