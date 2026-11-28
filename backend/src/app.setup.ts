@@ -40,10 +40,12 @@ export function configureApp(
     ? env.CORS_ORIGIN.split(',').map((o) => o.trim())
     : DEV_ORIGINS;
 
+  // No cookies are used, so credentials stay disabled
   app.enableCors({
     origin: allowedOrigins,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    credentials: true,
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'x-api-key'],
+    credentials: false,
   });
 
   // Strict request validation
