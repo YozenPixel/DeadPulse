@@ -6,8 +6,10 @@ const HOUR = 60 * 60 * 1000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
 
 function createMocks() {
-  return {
+  const mocks = {
     prisma: {
+      $executeRaw: jest.fn(),
+      $transaction: jest.fn(),
       priceAlert: {
         create: jest.fn(),
         findFirst: jest.fn(),
@@ -32,6 +34,10 @@ function createMocks() {
       }),
     },
   };
+  mocks.prisma.$transaction.mockImplementation(
+    (run: (tx: unknown) => unknown) => run(mocks.prisma),
+  );
+  return mocks;
 }
 
 const baseAlert = {

@@ -13,7 +13,10 @@ dotenv.config();
 const env = validateEnvironment(process.env);
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // The default parsers also accept HTML forms: configureApp registers JSON only
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   configureApp(app, env);
   app.enableShutdownHooks();
 

@@ -10,6 +10,10 @@ const KEY = 'e2e-test-key-0123456789';
 const ORIGIN = 'http://localhost:3000';
 
 const prisma = {
+  $executeRaw: jest.fn(),
+  $transaction: jest.fn((run: (tx: unknown) => unknown): unknown =>
+    run(prisma),
+  ),
   product: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   priceAlert: {
     findFirst: jest.fn(),
@@ -34,7 +38,9 @@ describe('API security (e2e)', () => {
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>();
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
     configureApp(app, validateEnvironment({ CORS_ORIGIN: ORIGIN }));
     await app.init();
   });
@@ -95,6 +101,44 @@ describe('API security (e2e)', () => {
       .send(items)
       .expect(400);
     expect(JSON.stringify(res.body)).toContain('At most 500');
+  });
+
+  it('rejects HTML form posts', async () => {
+    await http()
+      .post('/alerts')
+      .set('Origin', 'http://evil.test')
+      .type('form')
+      .send('email=a%40b.com&productId=1')
+      .expect(415);
+    await http().post('/alerts/check').set('x-api-key', KEY).expect(415);
+    expect(prisma.priceAlert.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['/products?search=%00', '/products?category=%00'])(
+    'does not pass a null byte to the database: %s',
+    async (url) => {
+      prisma.product.count.mockResolvedValue(0);
+      prisma.product.findMany.mockResolvedValue([]);
+      await http().get(url).expect(200);
+      expect(JSON.stringify(prisma.product.count.mock.calls)).not.toContain(
+        'u0000',
+      );
+    },
+  );
+
+  it.each([
+    { price: 1e-320 },
+    { date: '2026-W01' },
+    { date: '20260101' },
+    { date: '2026-02-30' },
+    { date: '9999-12-31' },
+  ])('rejects the ingested value %o', async (bad) => {
+    const item = { sku: 'a', name: 'a', price: 1, ...bad };
+    await http()
+      .post('/products/ingest')
+      .set('x-api-key', KEY)
+      .send([item])
+      .expect(400);
   });
 
   // Alert creation is limited to 5 requests per minute: keep this test last

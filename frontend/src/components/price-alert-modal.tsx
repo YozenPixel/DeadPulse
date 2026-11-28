@@ -134,7 +134,7 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
               <Input
                 id={priceId}
                 type="number"
-                min="0"
+                min="0.01"
                 step="0.01"
                 placeholder="Enter your target price"
                 value={targetPrice}

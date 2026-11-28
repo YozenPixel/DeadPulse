@@ -68,27 +68,33 @@ export class AlertsService {
       productName = product.name;
     }
 
-    const duplicate = await this.prisma.priceAlert.findFirst({
-      where: { email, productId, targetPrice, isActive: true },
-      select: { id: true },
-    });
-    if (duplicate) return response;
+    // The advisory lock serialises requests for one address, so concurrent
+    // calls cannot pass the duplicate and quota checks together
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
 
-    const activeAlerts = await this.prisma.priceAlert.count({
-      where: { email, isActive: true },
-    });
-    if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
-      this.logger.warn(`Alert quota reached for ${maskEmail(email)}`);
-      return response;
-    }
+      const duplicate = await tx.priceAlert.findFirst({
+        where: { email, productId, targetPrice, isActive: true },
+        select: { id: true },
+      });
+      if (duplicate) return;
 
-    const alert = await this.prisma.priceAlert.create({
-      data: { email, productId, productName, targetPrice, isActive: true },
-    });
+      const activeAlerts = await tx.priceAlert.count({
+        where: { email, isActive: true },
+      });
+      if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
+        this.logger.warn(`Alert quota reached for ${maskEmail(email)}`);
+        return;
+      }
 
-    this.logger.log(
-      `Created price alert #${alert.id} for ${maskEmail(email)} on product ${productId ?? 'general'}`,
-    );
+      const alert = await tx.priceAlert.create({
+        data: { email, productId, productName, targetPrice, isActive: true },
+      });
+
+      this.logger.log(
+        `Created price alert #${alert.id} for ${maskEmail(email)} on product ${productId ?? 'general'}`,
+      );
+    });
 
     return response;
   }

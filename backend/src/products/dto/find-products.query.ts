@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
@@ -7,6 +7,11 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { stripControlChars } from '../../common/utils/sanitize';
+
+// PostgreSQL rejects null bytes: they must never reach a query
+const clean = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? stripControlChars(value) : value;
 
 export class FindProductsQuery {
   @IsOptional()
@@ -24,11 +29,13 @@ export class FindProductsQuery {
   limit?: number;
 
   @IsOptional()
+  @Transform(clean)
   @IsString()
   @MaxLength(100)
   search?: string;
 
   @IsOptional()
+  @Transform(clean)
   @IsString()
   @MaxLength(50)
   category?: string;

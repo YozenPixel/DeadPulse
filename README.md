@@ -256,6 +256,8 @@ Limite connue : l'adresse email d'une alerte n'est pas encore confirmée. Ajoute
 
 ---
 
+Les requêtes `POST` exigent `Content-Type: application/json` (envoyez `{}` pour `/alerts/check` sans paramètre). Les dates ingérées sont au format `AAAA-MM-JJ` ou ISO 8601 avec fuseau, ni futures ni antérieures à 2000. Un prix vaut au moins `0.01`.
+
 ### Déclenchement des alertes
 
 | Type d'alerte | Notification quand |

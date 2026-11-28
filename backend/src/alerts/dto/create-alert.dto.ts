@@ -10,7 +10,7 @@ import {
   Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { MAX_PRICE } from '../../common/constants';
+import { MAX_PRICE, MIN_PRICE } from '../../common/constants';
 
 export class CreateAlertDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -41,7 +41,7 @@ export class CreateAlertDto {
       : Number(value),
   )
   @IsNumber()
-  @Min(0)
+  @Min(MIN_PRICE)
   @Max(MAX_PRICE)
   targetPrice?: number;
 }

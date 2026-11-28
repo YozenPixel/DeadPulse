@@ -1,4 +1,5 @@
 import { ValidationPipe } from '@nestjs/common';
+import { NextFunction, Request, Response } from 'express';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
@@ -11,6 +12,21 @@ const DEV_ORIGINS = [
   'http://127.0.0.1:3000',
   'http://127.0.0.1:5173',
 ];
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function requireJson(req: Request, res: Response, next: NextFunction) {
+  const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase();
+  if (SAFE_METHODS.has(req.method) || type === 'application/json') {
+    return next();
+  }
+
+  res.status(415).json({
+    statusCode: 415,
+    message: 'Content-Type must be application/json',
+    error: 'Unsupported Media Type',
+  });
+}
 
 /** HTTP hardening, applied identically by the server and the e2e tests. */
 export function configureApp(
@@ -36,9 +52,6 @@ export function configureApp(
     }),
   );
 
-  app.useGlobalInterceptors(new LoggingInterceptor());
-  app.useGlobalFilters(new AllExceptionsFilter());
-
   const allowedOrigins = env.CORS_ORIGIN
     ? env.CORS_ORIGIN.split(',').map((o) => o.trim())
     : DEV_ORIGINS;
@@ -50,6 +63,14 @@ export function configureApp(
     allowedHeaders: ['Content-Type', 'x-api-key'],
     credentials: false,
   });
+
+  // A cross-site HTML form cannot send JSON, and a cross-site script that does
+  // is stopped by the CORS preflight
+  app.use(requireJson);
+  app.useBodyParser('json', { limit: '100kb' });
+
+  app.useGlobalInterceptors(new LoggingInterceptor());
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   // Strict request validation
   app.useGlobalPipes(

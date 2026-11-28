@@ -55,44 +55,55 @@ export class IngestionService {
   }
 
   async ingestBatch(items: IngestItemDto[]): Promise<IngestionResult> {
-    let productsCreated = 0;
-    let pricesRecorded = 0;
-    let totalAlertsTriggered = 0;
+    // All or nothing: a failing item leaves no half-applied batch
+    const written = await this.prisma.$transaction(
+      async (tx) => {
+        let productsCreated = 0;
+        const productIds = new Set<number>();
 
-    for (const item of items) {
-      let product = await this.prisma.product.findUnique({
-        where: { sku: item.sku },
-      });
+        for (const item of items) {
+          let product = await tx.product.findUnique({
+            where: { sku: item.sku },
+          });
+          if (!product) {
+            product = await tx.product.create({
+              data: { sku: item.sku, name: item.name },
+            });
+            productsCreated++;
+          }
 
-      if (!product) {
-        product = await this.prisma.product.create({
-          data: {
-            sku: item.sku,
-            name: item.name,
-          },
-        });
-        productsCreated++;
-      }
+          await tx.priceHistory.create({
+            data: {
+              productId: product.id,
+              price: item.price,
+              date: item.date ? new Date(item.date) : new Date(),
+            },
+          });
+          productIds.add(product.id);
+        }
 
-      const recorded = await this.recordPrice(
-        product.id,
-        item.price,
-        item.date ? new Date(item.date) : new Date(),
-      );
+        return { productsCreated, productIds };
+      },
+      { timeout: 30_000 },
+    );
 
-      pricesRecorded++;
-      totalAlertsTriggered += recorded.alertsTriggered;
+    this.productsService.invalidateCache();
+
+    let alertsTriggered = 0;
+    for (const productId of written.productIds) {
+      const check = await this.alertsService.checkAlerts(productId);
+      alertsTriggered += check.triggeredCount;
     }
 
     this.logger.log(
-      `Batch ingestion completed: ${items.length} items, ${productsCreated} products created, ${pricesRecorded} prices recorded.`,
+      `Batch ingestion completed: ${items.length} items, ${written.productsCreated} products created.`,
     );
 
     return {
       processed: items.length,
-      productsCreated,
-      pricesRecorded,
-      alertsTriggered: totalAlertsTriggered,
+      productsCreated: written.productsCreated,
+      pricesRecorded: items.length,
+      alertsTriggered,
     };
   }
 }

@@ -1,5 +1,6 @@
 /** Largest identifier accepted (fits a PostgreSQL INTEGER). */
 export const MAX_ID = 999_999_999;
+export const MIN_PRICE = 0.01;
 export const MAX_PRICE = 1_000_000_000;
 export const MAX_INGEST_ITEMS = 500;
 export const MAX_ACTIVE_ALERTS_PER_EMAIL = 20;

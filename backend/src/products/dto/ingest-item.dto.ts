@@ -1,16 +1,16 @@
 import {
-  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsPositive,
   IsString,
   Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { stripControlChars } from '../../common/utils/sanitize';
-import { MAX_PRICE } from '../../common/constants';
+import { MAX_PRICE, MIN_PRICE } from '../../common/constants';
+import { IsPriceDate } from './is-price-date';
 
 const clean = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? stripControlChars(value) : value;
@@ -29,11 +29,11 @@ export class IngestItemDto {
   name: string;
 
   @IsNumber()
-  @IsPositive()
+  @Min(MIN_PRICE)
   @Max(MAX_PRICE)
   price: number;
 
   @IsOptional()
-  @IsISO8601()
+  @IsPriceDate()
   date?: string;
 }
