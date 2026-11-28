@@ -10,7 +10,7 @@ import { ApiKeyGuard } from '../common/guards/api-key.guard';
 export class AlertsController {
   constructor(private readonly alertsService: AlertsService) {}
 
-  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post()
   async create(@Body() createAlertDto: CreateAlertDto) {
     return this.alertsService.create(createAlertDto);

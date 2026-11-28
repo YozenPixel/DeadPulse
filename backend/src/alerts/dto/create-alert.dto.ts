@@ -13,7 +13,11 @@ import { Transform } from 'class-transformer';
 import { MAX_PRICE } from '../../common/constants';
 
 export class CreateAlertDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsEmail()
+  @MaxLength(254)
   email: string;
 
   @IsString()

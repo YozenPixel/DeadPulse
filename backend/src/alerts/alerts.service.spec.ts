@@ -10,6 +10,8 @@ function createMocks() {
     prisma: {
       priceAlert: {
         create: jest.fn(),
+        findFirst: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
         findMany: jest.fn(),
         update: jest.fn(),
       },

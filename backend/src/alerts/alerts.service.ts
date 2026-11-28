@@ -1,7 +1,13 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
+import { MAX_ACTIVE_ALERTS_PER_EMAIL } from '../common/constants';
 
 export interface AlertCheckResult {
   totalEvaluated: number;
@@ -55,15 +61,34 @@ export class AlertsService {
       productName = product.name;
     }
 
-    const alert = await this.prisma.priceAlert.create({
-      data: {
+    const duplicate = await this.prisma.priceAlert.findFirst({
+      where: {
         email: createAlertDto.email,
-        productId: Number.isNaN(productId) ? null : productId,
-        productName,
+        productId,
         targetPrice: createAlertDto.targetPrice ?? null,
         isActive: true,
       },
     });
+    if (!duplicate) {
+      const activeAlerts = await this.prisma.priceAlert.count({
+        where: { email: createAlertDto.email, isActive: true },
+      });
+      if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
+        throw new HttpException('Alert quota reached', 429);
+      }
+    }
+
+    const createAlert = () =>
+      this.prisma.priceAlert.create({
+        data: {
+          email: createAlertDto.email,
+          productId: Number.isNaN(productId) ? null : productId,
+          productName,
+          targetPrice: createAlertDto.targetPrice ?? null,
+          isActive: true,
+        },
+      });
+    const alert = duplicate ?? (await createAlert());
 
     this.logger.log(
       `Created price alert #${alert.id} for ${alert.email} on "${alert.productName}" (target: ${alert.targetPrice?.toString() ?? 'none'})`,
