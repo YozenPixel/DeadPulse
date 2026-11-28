@@ -111,6 +111,8 @@ cp backend/.env.example backend/.env           # macOS, Linux, Git Bash
 | `CORS_ORIGIN` | Non | Origines autorisées, séparées par des virgules. |
 | `ADMIN_API_KEY` | En production | Clé des routes d'administration, 16 caractères minimum. |
 | `NODE_ENV` | Non | `development` (défaut), `production` ou `test`. |
+| `HOST` | Non | Adresse d'écoute. Défaut : `127.0.0.1` (cette machine seulement), `0.0.0.0` en production. |
+| `TRUST_PROXY` | Derrière un proxy | Nombre de proxys inverses devant l'API, pour limiter les requêtes par client réel. Ne pas définir sans proxy. |
 
 Les caractères spéciaux d'un mot de passe doivent être encodés dans l'URL (`@` devient `%40`, `#` devient `%23`).
 
@@ -128,7 +130,7 @@ C'est un mot de passe partagé entre l'API et les programmes d'administration (c
 |---|---|
 | Clé définie | En-tête `x-api-key` obligatoire |
 | Clé absente, développement | Ouvertes |
-| Clé absente, `NODE_ENV=production` | Refusées (401) |
+| Clé absente, `NODE_ENV=production` | Démarrage refusé |
 
 Générez une clé aléatoire (43 caractères) :
 
@@ -205,6 +207,19 @@ npm run start:prod --workspace=backend    # avec NODE_ENV=production et ADMIN_AP
 ```
 
 Le frontend compilé se trouve dans `frontend/dist/` et se sert comme des fichiers statiques (renvoyer `index.html` pour les routes inconnues). `VITE_API_URL` est figée au moment du build.
+
+### Sécurité
+
+En production, l'API refuse de démarrer sans `ADMIN_API_KEY` ni liste précise `CORS_ORIGIN`. À prévoir côté hébergement :
+
+- **HTTPS** obligatoire, via un proxy inverse (définir `TRUST_PROXY`).
+- Pour le frontend, ajouter les en-têtes `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` et `Strict-Transport-Security`. Le build contient déjà une politique CSP en balise `meta`, qui ne peut pas déclarer `frame-ancestors`.
+- Utilisateur PostgreSQL sans `CREATEDB`, avec un mot de passe fort (`POSTGRES_PASSWORD` pour Docker).
+- Accès réseau du crawler limité à Internet.
+
+Protections de l'API : validation stricte des entrées, 100 requêtes par minute, par route et par client (5 pour la création d'alertes), 500 produits au maximum par ingestion, 20 alertes actives par adresse email, emails masqués dans les journaux.
+
+Limite connue : l'adresse email d'une alerte n'est pas encore confirmée. Ajoutez une confirmation avant d'envoyer de vrais emails.
 
 ### Dépannage
 
