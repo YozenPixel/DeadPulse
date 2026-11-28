@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { parsePrice } from './parse-price';
+import { assertPublicUrl } from './url-guard';
 
 export interface ScrapeResult {
   sku: string;
@@ -10,11 +11,14 @@ export interface ScrapeResult {
 
 export class WebCrawler {
   async scrapeProduct(url: string, sku?: string): Promise<ScrapeResult> {
+    await assertPublicUrl(url);
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
 
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded' });
+      // A redirect must not lead to the internal network either
+      await assertPublicUrl(page.url());
 
       // Selector fallback strategy
       const priceElement = await page.waitForSelector('.product-price, [data-price], .price', {
