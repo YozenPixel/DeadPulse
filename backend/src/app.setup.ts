@@ -17,6 +17,9 @@ export function configureApp(
   app: NestExpressApplication,
   env: EnvironmentVariables,
 ) {
+  // Without this, every client behind a proxy shares one rate limit
+  if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
+
   // The API only serves JSON: nothing may be loaded or framed
   app.use(
     helmet({

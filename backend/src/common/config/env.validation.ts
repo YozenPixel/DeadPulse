@@ -1,9 +1,12 @@
 import { plainToInstance, Type } from 'class-transformer';
 import {
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   MinLength,
   validateSync,
 } from 'class-validator';
@@ -42,6 +45,14 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   HOST?: string;
+
+  /** Number of reverse proxies in front of the API (for client IPs). */
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  @IsOptional()
+  @Type(() => Number)
+  TRUST_PROXY?: number;
 }
 
 /** Rules that make production fail closed instead of starting unprotected. */
