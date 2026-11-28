@@ -2,12 +2,20 @@ import {
   maskEmail,
   redactEmails,
   redactUrl,
+  removeLinks,
   stripControlChars,
 } from './sanitize';
 
 describe('sanitize', () => {
   it('removes line breaks from external text', () => {
     expect(stripControlChars('TV\r\nBcc: x@y.z')).toBe('TV Bcc: x@y.z');
+  });
+
+  it('removes invisible characters and links', () => {
+    expect(stripControlChars('a\u202Eb\u200Bc')).toBe('a b c');
+    expect(removeLinks('TV http://evil.test/x www.evil.test')).toBe(
+      'TV [lien retiré] [lien retiré]',
+    );
   });
 
   it('masks e-mail addresses', () => {

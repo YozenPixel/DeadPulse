@@ -42,8 +42,8 @@ export class AlertsController {
 
   @UseGuards(ApiKeyGuard)
   @Get()
-  async findAll(@Query() { email }: EmailQuery) {
-    return this.alertsService.findAll(email);
+  async findAll(@Query() { email, page }: EmailQuery) {
+    return this.alertsService.findAll(email, page);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -55,7 +55,7 @@ export class AlertsController {
 
   @UseGuards(ApiKeyGuard)
   @Get('history')
-  async getHistory(@Query() { email }: EmailQuery) {
-    return this.alertsService.getNotificationHistory(email);
+  async getHistory(@Query() { email, page }: EmailQuery) {
+    return this.alertsService.getNotificationHistory(email, page);
   }
 }

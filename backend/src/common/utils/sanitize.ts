@@ -1,6 +1,11 @@
-/** Removes control characters (CR/LF, etc.) from externally supplied text. */
+/** Removes control and invisible formatting characters from external text. */
 export function stripControlChars(value: string): string {
-  return value.replace(/\p{Cc}+/gu, ' ').trim();
+  return value.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim();
+}
+
+/** External names must not bring clickable links into our e-mails. */
+export function removeLinks(value: string): string {
+  return value.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[lien retiré]');
 }
 
 /** `john.doe@example.com` -> `j***@example.com`, for logs. */

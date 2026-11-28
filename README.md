@@ -77,20 +77,29 @@ Ouvrez `psql` avec un compte administrateur. Sous Windows (adaptez le numéro de
 & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost
 ```
 
-Puis créez un utilisateur et une base, avec votre propre mot de passe :
+Puis créez la base, si elle n'existe pas déjà :
 
 ```sql
-CREATE ROLE dealpulse WITH LOGIN CREATEDB PASSWORD 'votre-mot-de-passe';
-CREATE DATABASE dealpulse OWNER dealpulse;
+CREATE DATABASE dealpulse;
 ```
 
-`CREATEDB` ne sert qu'à `prisma migrate dev` (base temporaire) ; retirez-le en production.
+Quittez `psql`, puis créez le rôle de l'application, sans droits d'administration (le mot de passe est demandé) :
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -d dealpulse -f backend/scripts/create-db-role.sql
+```
+
+N'utilisez jamais le compte `postgres` dans `DATABASE_URL` : l'API le signale au démarrage et refuse de démarrer en production. `prisma migrate dev` demande en plus `ALTER ROLE dealpulse CREATEDB;`, à réserver à un poste de développement.
 
 **Option B : Docker**
+
+Définissez d'abord un mot de passe dans `infrastructure/.env` (modèle : `infrastructure/.env.example`), puis :
 
 ```bash
 npm run db:up
 ```
+
+Reportez ce mot de passe dans `DATABASE_URL` (utilisateur `user`). Ce compte est administrateur dans le conteneur : réservez cette option au développement.
 
 ### 3. Configurer les variables d'environnement
 
@@ -106,7 +115,7 @@ cp backend/.env.example backend/.env           # macOS, Linux, Git Bash
 
 | Variable | Obligatoire | Description |
 |---|---|---|
-| `DATABASE_URL` | Oui | Connexion PostgreSQL. Option A : `postgresql://dealpulse:votre-mot-de-passe@localhost:5432/dealpulse?schema=public`. Option B : gardez la valeur de l'exemple. |
+| `DATABASE_URL` | Oui | Connexion PostgreSQL. Option A : `postgresql://dealpulse:votre-mot-de-passe@localhost:5432/dealpulse?schema=public`. Option B : gardez la valeur de l'exemple en remplaçant `CHANGE_ME` par le mot de passe choisi. |
 | `PORT` | Non | Port de l'API (défaut `4000`). |
 | `CORS_ORIGIN` | Non | Origines autorisées, séparées par des virgules. |
 | `ALLOWED_HOSTS` | En production, conseillé | Noms d'hôte acceptés, sans port. Hors production : `localhost`, `127.0.0.1` et `[::1]`. |
@@ -159,7 +168,7 @@ Pour le crawler, définissez la même variable `ADMIN_API_KEY` dans son environn
 npm run db:setup
 ```
 
-> **Attention :** le seed efface les produits, l'historique des prix et les alertes avant d'insérer les exemples. Ne lancez pas `db:setup` sur une base contenant des données à conserver.
+> Sur une base qui contient déjà des produits ou des alertes, le seed ne fait rien. `SEED_RESET=true` les efface avant d'insérer les exemples. Le seed est interdit en production.
 
 **Base existante :** vérifiez d'abord son état (lecture seule, aucune modification) :
 
@@ -199,7 +208,7 @@ npm run start:frontend    # Application sur http://localhost:3000
 
 Vérification : `http://localhost:4000/products` renvoie la liste des produits, et le tableau de bord (`http://localhost:3000/dashboard`) s'affiche sans bandeau « Showing demo data ».
 
-Le crawler (`crawler-service/`) est une bibliothèque : il n'a pas encore de commande de lancement ni de planification.
+Le crawler (`crawler-service/`) est une bibliothèque : il n'a pas encore de commande de lancement ni de planification. Il exige un SKU, refuse les adresses non publiques à chaque requête (redirections comprises) et n'envoie la clé admin qu'en HTTPS vers une API distante.
 
 ### Production
 
@@ -217,12 +226,24 @@ En production, l'API refuse de démarrer sans `ADMIN_API_KEY` ni liste précise 
 
 - **HTTPS** obligatoire, via un proxy inverse (définir `TRUST_PROXY`).
 - Pour le frontend, ajouter les en-têtes `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` et `Strict-Transport-Security`. Le build contient déjà une politique CSP en balise `meta`, qui ne peut pas déclarer `frame-ancestors`.
-- Utilisateur PostgreSQL sans `CREATEDB`, avec un mot de passe fort (`POSTGRES_PASSWORD` pour Docker).
+- Rôle PostgreSQL dédié, ni superutilisateur ni `CREATEDB`, avec un mot de passe fort.
 - Accès réseau du crawler limité à Internet.
 
 Protections de l'API : validation stricte des entrées, 100 requêtes par minute, par route et par client (5 pour la création d'alertes), 500 produits au maximum par ingestion, 20 alertes actives par adresse email, emails masqués dans les journaux.
 
 Limite connue : sans CAPTCHA, un robot peut encore demander des confirmations pour de nombreuses adresses différentes.
+
+### Isoler PostgreSQL du réseau
+
+Si l'API et la base sont sur la même machine, PostgreSQL ne doit écouter que localement. Dans un PowerShell **administrateur** (adaptez la version) :
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -c "ALTER SYSTEM SET listen_addresses = 'localhost';"
+Restart-Service postgresql-x64-17
+Get-NetFirewallRule -DisplayName "PostgreSQL Server" | Disable-NetFirewallRule
+```
+
+Les listes `GET /alerts` et `GET /alerts/history` sont paginées (`?page=`). L'historique des notifications est supprimé après 90 jours, les alertes non confirmées après 48 h (à chaque évaluation des alertes).
 
 ### Dépannage
 

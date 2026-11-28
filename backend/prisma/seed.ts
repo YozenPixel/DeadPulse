@@ -40,6 +40,18 @@ const seedProducts = [
 ];
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Seeding is disabled in production');
+  }
+  const existing =
+    (await prisma.product.count()) + (await prisma.priceAlert.count());
+  if (existing > 0 && process.env.SEED_RESET !== 'true') {
+    console.log(
+      'Database not empty: seed skipped. SEED_RESET=true erases products, prices and alerts.',
+    );
+    return;
+  }
+
   console.log('Seeding database...');
 
   await prisma.priceAlert.deleteMany();

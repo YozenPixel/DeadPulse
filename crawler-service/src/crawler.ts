@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import { parsePrice } from './parse-price';
-import { assertPublicUrl } from './url-guard';
+import { assertPublicUrl, assertSafeApiUrl } from './url-guard';
+import { guardContext, type UrlCheck } from './guard-context';
 
 export interface ScrapeResult {
   sku: string;
@@ -10,26 +11,29 @@ export interface ScrapeResult {
 }
 
 export class WebCrawler {
-  async scrapeProduct(url: string, sku?: string): Promise<ScrapeResult> {
-    await assertPublicUrl(url);
+  constructor(private readonly checkUrl: UrlCheck = assertPublicUrl) {}
+
+  /** The SKU is required: guessing it from the URL could hit another product. */
+  async scrapeProduct(url: string, sku: string): Promise<ScrapeResult> {
+    if (!sku.trim()) throw new Error('A SKU is required');
+    await this.checkUrl(url);
     const browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage();
 
     try {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      await guardContext(context, this.checkUrl);
+      const page = await context.newPage();
       await page.goto(url, { waitUntil: 'domcontentloaded' });
-      // A redirect must not lead to the internal network either
-      await assertPublicUrl(page.url());
 
       // Selector fallback strategy
       const priceElement = await page.waitForSelector('.product-price, [data-price], .price', {
         timeout: 5000,
       });
       const priceText = await priceElement.innerText();
-      const name = (await page.title()) || 'Unknown Product';
-      const cleanSku = sku || url.split('/').filter(Boolean).pop() || 'item-unknown';
+      const name = (await page.title()).slice(0, 200) || 'Unknown Product';
 
       return {
-        sku: cleanSku,
+        sku,
         price: parsePrice(priceText),
         currency: 'EUR',
         name,
@@ -47,6 +51,7 @@ export class WebCrawler {
     sku: string,
     apiUrl: string = process.env.API_URL ?? 'http://localhost:4000',
   ) {
+    assertSafeApiUrl(apiUrl, Boolean(process.env.ADMIN_API_KEY));
     const result = await this.scrapeProduct(url, sku);
     const response = await fetch(`${apiUrl}/products/ingest`, {
       method: 'POST',

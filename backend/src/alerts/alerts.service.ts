@@ -9,6 +9,9 @@ import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
 import { maskEmail } from '../common/utils/sanitize';
 import {
+  ALERTS_PAGE_SIZE,
+  HISTORY_PAGE_SIZE,
+  NOTIFICATION_RETENTION_MS,
   MAX_ACTIVE_ALERTS_PER_EMAIL,
   MAX_CONFIRMATIONS_PER_HOUR,
   PENDING_ALERT_TTL_MS,
@@ -224,10 +227,12 @@ export class AlertsService {
     return { ok: true, message: 'You will receive no further alerts.' };
   }
 
-  async findAll(email?: string) {
+  async findAll(email?: string, page = 1) {
     const where = email ? { email } : {};
     return this.prisma.priceAlert.findMany({
       where,
+      take: ALERTS_PAGE_SIZE,
+      skip: (page - 1) * ALERTS_PAGE_SIZE,
       orderBy: { createdAt: 'desc' },
       include: {
         notifications: {
@@ -266,6 +271,7 @@ export class AlertsService {
     let drops: Awaited<ReturnType<AlertsService['findLatestDrops']>> | null =
       null;
     let cursor = 0;
+    await this.purgeExpired();
 
     for (;;) {
       const alerts = await this.prisma.priceAlert.findMany({
@@ -322,6 +328,20 @@ export class AlertsService {
     );
 
     return result;
+  }
+
+  /** Personal data is not kept longer than needed. */
+  private async purgeExpired() {
+    const now = Date.now();
+    await this.prisma.notificationLog.deleteMany({
+      where: { sentAt: { lt: new Date(now - NOTIFICATION_RETENTION_MS) } },
+    });
+    await this.prisma.priceAlert.deleteMany({
+      where: {
+        confirmedAt: null,
+        createdAt: { lt: new Date(now - PENDING_ALERT_TTL_MS) },
+      },
+    });
   }
 
   private async notify(
@@ -444,11 +464,12 @@ export class AlertsService {
     );
   }
 
-  async getNotificationHistory(email?: string) {
+  async getNotificationHistory(email?: string, page = 1) {
     return this.prisma.notificationLog.findMany({
       where: email ? { email } : {},
       orderBy: { sentAt: 'desc' },
-      take: 50,
+      take: HISTORY_PAGE_SIZE,
+      skip: (page - 1) * HISTORY_PAGE_SIZE,
     });
   }
 }

@@ -176,6 +176,18 @@ describe('API security (e2e)', () => {
     expect(prisma.priceAlert.update).not.toHaveBeenCalled();
   });
 
+  it('refuses quoted e-mail addresses', async () => {
+    await http()
+      .post('/alerts/check')
+      .set('x-api-key', KEY)
+      .send({ unknown: 1 })
+      .expect(400);
+    await http()
+      .get('/alerts?email=%22%3Cimg%3E%22%40example.com&page=0')
+      .set('x-api-key', KEY)
+      .expect(400);
+  });
+
   // Alert creation is limited to 5 requests per minute: keep this test last
   it('hardens public alert creation', async () => {
     const created = await http().post('/alerts').send(alert).expect(201);

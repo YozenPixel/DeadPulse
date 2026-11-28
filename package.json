@@ -10,7 +10,7 @@
   "scripts": {
     "install:all": "npm install",
     "build:all": "npm run build --workspace=backend && npm run build --workspace=frontend",
-    "test": "npm run test:backend && npm run test:frontend",
+    "test": "npm run test:backend && npm run test:frontend && npm run test:crawler",
     "test:backend": "npm run test --workspace=backend",
     "test:frontend": "npm run test --workspace=frontend",
     "lint:all": "npm run lint --workspaces --if-present",
@@ -23,7 +23,8 @@
     "db:check": "npm run db:check --workspace=backend",
     "db:deploy": "npm run db:deploy --workspace=backend",
     "db:seed": "npm run db:seed --workspace=backend",
-    "db:generate": "npm run db:generate --workspace=backend"
+    "db:generate": "npm run db:generate --workspace=backend",
+    "test:crawler": "npm run test --workspace=crawler-service"
   },
   "overrides": {
     "effect": "^3.22.5",

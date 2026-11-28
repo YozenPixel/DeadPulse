@@ -17,6 +17,10 @@ export class CreateAlertDto {
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
   @IsEmail()
+  // No quoted local part: it may carry spaces or HTML into later messages
+  @Matches(/^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]+@/, {
+    message: 'email must be a plain address',
+  })
   @MaxLength(254)
   email: string;
 

@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { maskEmail, stripControlChars } from '../common/utils/sanitize';
+import {
+  maskEmail,
+  removeLinks,
+  stripControlChars,
+} from '../common/utils/sanitize';
+
+const safeName = (name: string) => removeLinks(stripControlChars(name));
 
 export interface SendAlertEmailParams {
   email: string;
@@ -38,7 +44,7 @@ export class MailerService {
       ? ` (Seuil fixé : ${Number(params.targetPrice).toFixed(2)} ${currency})`
       : '';
 
-    const productName = stripControlChars(params.productName);
+    const productName = safeName(params.productName);
     const subject = `[DealPulse] Baisse de prix détectée : ${productName} à ${formattedPrice} !`;
     const messageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
@@ -78,7 +84,7 @@ export class MailerService {
     this.logger.log({
       type: 'CONFIRMATION_DISPATCH',
       recipient: maskEmail(params.email),
-      subject: `[DealPulse] Confirmez votre alerte : ${stripControlChars(params.productName)}`,
+      subject: `[DealPulse] Confirmez votre alerte : ${safeName(params.productName)}`,
     });
     this.logDevelopmentLinks({
       confirmation: params.confirmUrl,
