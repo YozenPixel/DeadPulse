@@ -1,16 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MAX_LIST_PRICE_POINTS, MAX_PRICE_POINTS } from '../common/constants';
-import type { Product, PriceHistory, Prisma } from '@prisma/client';
-
-export type ProductWithPrices = Product & { prices: PriceHistory[] };
-
-export interface FindAllProductsParams {
-  page?: number;
-  limit?: number;
-  search?: string;
-  category?: string;
-}
+import type { Prisma } from '@prisma/client';
+import type { ProductWithPrices } from './products.mapper';
+import type { FindProductsQuery } from './dto/find-products.query';
 
 export interface PaginatedProductsResult {
   data: ProductWithPrices[];
@@ -34,12 +27,9 @@ export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll(
-    params: FindAllProductsParams = {},
+    query: FindProductsQuery = {},
   ): Promise<PaginatedProductsResult> {
-    const page = Math.max(1, Number(params.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(params.limit) || 20));
-    const search = params.search?.trim();
-    const category = params.category?.trim();
+    const { page = 1, limit = 20, search, category } = query;
 
     // JSON keeps the fields distinct, whatever characters they contain
     const cacheKey = JSON.stringify([page, limit, search, category]);
@@ -60,7 +50,7 @@ export class ProductsService {
     }
 
     if (category) {
-      where.sku = { startsWith: category.toLowerCase(), mode: 'insensitive' };
+      where.sku = { startsWith: category, mode: 'insensitive' };
     }
 
     const [total, data] = await Promise.all([

@@ -10,9 +10,34 @@ const navLinks = [
   { label: 'Features', to: '/' },
 ];
 
-export function Navbar() {
+function ThemeToggle() {
   const theme = useUIStore((s) => s.theme);
   const toggleTheme = useUIStore((s) => s.toggleTheme);
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={toggleTheme}
+      aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+    >
+      {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+    </Button>
+  );
+}
+
+const linkClassName =
+  (spacing: string) =>
+  ({ isActive }: { isActive: boolean }) =>
+    cn(
+      'rounded-lg px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2',
+      spacing,
+      isActive
+        ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white'
+        : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white',
+    );
+
+export function Navbar() {
   const mobileMenuOpen = useUIStore((s) => s.mobileMenuOpen);
   const setMobileMenuOpen = useUIStore((s) => s.setMobileMenuOpen);
   const toggleMobileMenu = useUIStore((s) => s.toggleMobileMenu);
@@ -50,17 +75,6 @@ export function Navbar() {
 
   const handleLinkClick = () => setMobileMenuOpen(false);
 
-  const getLinkClassName = (isMobile: boolean = false) => ({ isActive }: { isActive: boolean }) =>
-    cn(
-      `${isMobile ? 'block' : ''} rounded-lg px-4 py-${isMobile ? '2.5' : '2'} text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2`,
-      isActive
-        ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white'
-        : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white',
-    );
-
-  const linkClassName = getLinkClassName(false);
-  const mobileLinkClassName = getLinkClassName(true);
-
   return (
     <nav
       aria-label="Primary"
@@ -86,30 +100,16 @@ export function Navbar() {
               key={link.to}
               to={link.to}
               end={link.to === '/'}
-              className={linkClassName}
+              className={linkClassName('py-2')}
             >
               {link.label}
             </NavLink>
           ))}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-          >
-            {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-          </Button>
+          <ThemeToggle />
         </div>
 
         <div className="flex items-center gap-1 sm:hidden">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-          >
-            {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-          </Button>
+          <ThemeToggle />
           <Button
             ref={menuButtonRef}
             variant="ghost"
@@ -141,7 +141,7 @@ export function Navbar() {
               end={link.to === '/'}
               onClick={handleLinkClick}
               tabIndex={mobileMenuOpen ? 0 : -1}
-              className={mobileLinkClassName}
+              className={linkClassName('block py-2.5')}
             >
               {link.label}
             </NavLink>

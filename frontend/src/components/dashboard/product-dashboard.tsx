@@ -11,11 +11,6 @@ import { SparklineChart } from '@/components/dashboard/sparkline-chart';
 import { PriceAlertButton } from '@/components/price-alert-button';
 import { API_BASE_URL } from '@/lib/api-config';
 
-interface ProductDashboardProps {
-  showTitle?: boolean;
-  compact?: boolean;
-}
-
 function SkeletonCard() {
   return (
     <Card className="animate-pulse">
@@ -29,7 +24,9 @@ function SkeletonCard() {
   );
 }
 
-export function ProductDashboard({ showTitle = false, compact = false }: ProductDashboardProps) {
+const gridClassName = 'grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3';
+
+export function ProductDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const {
@@ -55,16 +52,10 @@ export function ProductDashboard({ showTitle = false, compact = false }: Product
     );
   }, [products, searchQuery]);
 
-  const gridClassName = compact
-    ? 'grid grid-cols-1 gap-4 md:grid-cols-3'
-    : 'grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3';
-
   if (isLoading) {
     return (
-      <div className={compact ? 'py-2' : 'p-6'}>
-        {showTitle && (
-          <div className="mb-6 h-8 w-48 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
-        )}
+      <div className="p-6">
+        <div className="mb-6 h-8 w-48 animate-pulse rounded bg-zinc-200 dark:bg-zinc-700" />
         <div className={gridClassName}>
           {[1, 2, 3].map((item) => (
             <SkeletonCard key={item} />
@@ -76,7 +67,7 @@ export function ProductDashboard({ showTitle = false, compact = false }: Product
 
   if (isError) {
     return (
-      <div className={compact ? 'py-2' : 'p-6'}>
+      <div className="p-6">
         <FeedbackPanel
           variant="error"
           title="Failed to load products"
@@ -89,14 +80,12 @@ export function ProductDashboard({ showTitle = false, compact = false }: Product
   }
 
   return (
-    <div className={compact ? 'py-2' : 'p-6'}>
+    <div className="p-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {showTitle && (
-          <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">
-            Market Watchlist
-          </h2>
-        )}
-        <div className={`relative w-full ${showTitle ? 'sm:w-72' : 'sm:ml-auto sm:max-w-xs'}`}>
+        <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">
+          Market Watchlist
+        </h2>
+        <div className="relative w-full sm:w-72">
           <label htmlFor="product-search" className="sr-only">
             Search products by name or category
           </label>

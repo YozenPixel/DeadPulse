@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { redactEmails, redactUrl } from '../utils/sanitize';
+import { redactEmails } from '../utils/sanitize';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -59,7 +59,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     if (typeof message === 'string') message = redactEmails(message);
-    const safeUrl = redactUrl(request.url);
+    const safeUrl = redactEmails(request.url);
 
     const errorPayload = {
       statusCode: status,

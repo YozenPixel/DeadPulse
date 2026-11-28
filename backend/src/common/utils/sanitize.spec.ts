@@ -1,7 +1,6 @@
 import {
   maskEmail,
   redactEmails,
-  redactUrl,
   removeLinks,
   stripControlChars,
 } from './sanitize';
@@ -31,7 +30,7 @@ describe('sanitize', () => {
   });
 
   it('redacts the e-mail query parameter', () => {
-    expect(redactUrl('/alerts?email=a%40b.com&x=1')).toBe(
+    expect(redactEmails('/alerts?email=a%40b.com&x=1')).toBe(
       '/alerts?email=***&x=1',
     );
   });

@@ -1,23 +1,14 @@
 import type { PricePoint } from '@/lib/mock-data';
-import { trendLabel } from '@/lib/format';
+import { formatTrend, trendLabel } from '@/lib/format';
 
 interface SparklineChartProps {
-  data?: PricePoint[];
-  trend?: number;
-  productName?: string;
+  data: PricePoint[];
+  trend: number;
+  productName: string;
 }
 
-const defaultData: PricePoint[] = [
-  { date: 'Jan', price: 1950 },
-  { date: 'Feb', price: 1920 },
-  { date: 'Mar', price: 1900 },
-  { date: 'Apr', price: 1899 },
-];
-
 export function SparklineChart({ data, trend, productName }: SparklineChartProps) {
-  const chartData = data ?? defaultData;
-
-  if (chartData.length === 0) {
+  if (data.length === 0) {
     return (
       <div className="mt-4 flex h-[200px] w-full items-center justify-center text-sm text-zinc-400">
         No price data available
@@ -25,7 +16,7 @@ export function SparklineChart({ data, trend, productName }: SparklineChartProps
     );
   }
 
-  const prices = chartData.map((point) => point.price);
+  const prices = data.map((point) => point.price);
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const range = max - min || 1;
@@ -33,23 +24,19 @@ export function SparklineChart({ data, trend, productName }: SparklineChartProps
   const height = 120;
   const padding = 8;
 
-  const points = chartData
+  const points = data
     .map((point, index) => {
       const x =
         padding +
-        (index / Math.max(chartData.length - 1, 1)) * (width - padding * 2);
+        (index / Math.max(data.length - 1, 1)) * (width - padding * 2);
       const y =
         height - padding - ((point.price - min) / range) * (height - padding * 2);
       return `${x},${y}`;
     })
     .join(' ');
 
-  const strokeColor =
-    trend !== undefined ? (trend < 0 ? '#16a34a' : '#dc2626') : '#2563eb';
-  const summary =
-    trend !== undefined
-      ? `${productName ?? 'Product'} price trend: ${trend > 0 ? '+' : ''}${trend}% ${trendLabel(trend)} over ${chartData.length} data points.`
-      : `${productName ?? 'Product'} price history over ${chartData.length} data points.`;
+  const strokeColor = trend < 0 ? '#16a34a' : '#dc2626';
+  const summary = `${productName} price trend: ${formatTrend(trend)} ${trendLabel(trend)} over ${data.length} data points.`;
 
   return (
     <div className="mt-4 h-[200px] w-full">
@@ -78,7 +65,7 @@ export function SparklineChart({ data, trend, productName }: SparklineChartProps
           </tr>
         </thead>
         <tbody>
-          {chartData.map((point, index) => (
+          {data.map((point, index) => (
             <tr key={`${index}-${point.date}`}>
               <td>{point.date}</td>
               <td>{point.price}</td>

@@ -8,7 +8,7 @@ import {
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { Request, Response } from 'express';
-import { redactUrl } from '../utils/sanitize';
+import { redactEmails } from '../utils/sanitize';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -20,7 +20,7 @@ export class LoggingInterceptor implements NestInterceptor {
     const res = ctx.getResponse<Response>();
 
     const { method } = req;
-    const url = redactUrl(req.url);
+    const url = redactEmails(req.url);
     const now = Date.now();
 
     return next.handle().pipe(

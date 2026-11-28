@@ -21,8 +21,3 @@ export function redactEmails(text: string): string {
     '***',
   );
 }
-
-/** Hides e-mail addresses carried by a URL before it is logged or echoed. */
-export function redactUrl(url: string): string {
-  return redactEmails(url.replace(/([?&]email=)[^&]*/gi, '$1***'));
-}

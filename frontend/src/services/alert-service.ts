@@ -48,24 +48,4 @@ export async function sendAlertAction(
   return (await response.json()) as { message: string };
 }
 
-export async function fetchAlertHistory(email?: string) {
-  try {
-    const url = email
-      ? `${API_BASE_URL}/alerts/history?email=${encodeURIComponent(email)}`
-      : `${API_BASE_URL}/alerts/history`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    return (await res.json()) as Array<{
-      id: number;
-      email: string;
-      subject: string;
-      message: string;
-      status: string;
-      sentAt: string;
-    }>;
-  } catch {
-    return [];
-  }
-}
-
 export type AlertProduct = Pick<Product, 'id' | 'name' | 'price'>;

@@ -30,7 +30,7 @@ export default function Dashboard() {
           </Button>
         </div>
         <ErrorBoundary>
-          <ProductDashboard showTitle />
+          <ProductDashboard />
         </ErrorBoundary>
       </div>
     </div>
