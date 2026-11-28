@@ -23,12 +23,18 @@ export interface PaginatedProductsResult {
 
 @Injectable()
 export class ProductsService {
-  private cache = new Map<string, { data: PaginatedProductsResult; timestamp: number }>();
+  private cache = new Map<
+    string,
+    { data: PaginatedProductsResult; timestamp: number }
+  >();
   private readonly ttl = 30000; // 30 seconds cache
+  private readonly maxEntries = 100;
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(params: FindAllProductsParams = {}): Promise<PaginatedProductsResult> {
+  async findAll(
+    params: FindAllProductsParams = {},
+  ): Promise<PaginatedProductsResult> {
     const page = Math.max(1, Number(params.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(params.limit) || 20));
     const search = params.search?.trim();
@@ -80,6 +86,11 @@ export class ProductsService {
       },
     };
 
+    if (this.cache.size >= this.maxEntries) {
+      // Map keeps insertion order: drop the oldest entry
+      const [oldest] = this.cache.keys();
+      this.cache.delete(oldest);
+    }
     this.cache.set(cacheKey, { data: result, timestamp: now });
     return result;
   }

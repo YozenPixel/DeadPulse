@@ -5,7 +5,6 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProductsModule } from './products/products.module';
-import { UsersModule } from './users/users.module';
 import { AlertsModule } from './alerts/alerts.module';
 
 @Module({
@@ -18,7 +17,6 @@ import { AlertsModule } from './alerts/alerts.module';
     ]),
     PrismaModule,
     ProductsModule,
-    UsersModule,
     AlertsModule,
   ],
   controllers: [AppController],

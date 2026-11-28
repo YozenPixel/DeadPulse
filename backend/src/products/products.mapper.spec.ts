@@ -1,9 +1,9 @@
-import { mapProductToDto } from './products.mapper';
+import { mapProductToDto, ProductWithPrices } from './products.mapper';
 import { Decimal } from '@prisma/client/runtime/client';
 
 describe('ProductsMapper', () => {
   it('correctly maps product, formats category from SKU, and computes downward trend', () => {
-    const mockProduct = {
+    const mockProduct: ProductWithPrices = {
       id: 1,
       name: 'MacBook Pro 14"',
       sku: 'laptops-MBP14',
@@ -23,7 +23,7 @@ describe('ProductsMapper', () => {
       ],
     };
 
-    const dto = mapProductToDto(mockProduct as any);
+    const dto = mapProductToDto(mockProduct);
 
     expect(dto.id).toBe('1');
     expect(dto.name).toBe('MacBook Pro 14"');
@@ -35,7 +35,7 @@ describe('ProductsMapper', () => {
   });
 
   it('computes upward trend when prices rise', () => {
-    const mockProduct = {
+    const mockProduct: ProductWithPrices = {
       id: 2,
       name: 'Sony WH-1000XM5',
       sku: 'headphones-XM5',
@@ -55,7 +55,7 @@ describe('ProductsMapper', () => {
       ],
     };
 
-    const dto = mapProductToDto(mockProduct as any);
+    const dto = mapProductToDto(mockProduct);
 
     expect(dto.price).toBe(330);
     // (330 - 300) / 300 = +10%
@@ -63,14 +63,14 @@ describe('ProductsMapper', () => {
   });
 
   it('handles products with no price history gracefully', () => {
-    const mockProduct = {
+    const mockProduct: ProductWithPrices = {
       id: 3,
       name: 'Empty Item',
       sku: 'misc-ITEM',
       prices: [],
     };
 
-    const dto = mapProductToDto(mockProduct as any);
+    const dto = mapProductToDto(mockProduct);
 
     expect(dto.price).toBe(0);
     expect(dto.trend).toBe(0);

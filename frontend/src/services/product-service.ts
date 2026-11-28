@@ -53,8 +53,8 @@ export async function fetchProducts(
       };
     };
 
-    if (!data.products || data.products.length === 0) {
-      return { products: mockProducts, source: 'mock' };
+    if (!Array.isArray(data.products)) {
+      throw new ProductFetchError('Invalid products response');
     }
 
     return {

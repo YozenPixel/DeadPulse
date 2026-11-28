@@ -2,13 +2,19 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
+  ParseArrayPipe,
   ParseIntPipe,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
-import { IngestionService, IngestItemDto } from './ingestion.service';
+import { IngestionService } from './ingestion.service';
+import { IngestItemDto } from './dto/ingest-item.dto';
+import { RecordPriceDto } from './dto/record-price.dto';
+import { ApiKeyGuard } from '../common/guards/api-key.guard';
 import { mapProductToDto } from './products.mapper';
 
 @Controller('products')
@@ -41,19 +47,30 @@ export class ProductsController {
   @Get(':id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     const product = await this.productsService.findOne(id);
-    if (!product) return null;
+    if (!product) throw new NotFoundException(`Product #${id} not found`);
     return mapProductToDto(product);
   }
 
+  @UseGuards(ApiKeyGuard)
   @Post('ingest')
-  async ingestBatch(@Body() items: IngestItemDto[]) {
-    return this.ingestionService.ingestBatch(Array.isArray(items) ? items : [items]);
+  async ingestBatch(
+    @Body(
+      new ParseArrayPipe({
+        items: IngestItemDto,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    items: IngestItemDto[],
+  ) {
+    return this.ingestionService.ingestBatch(items);
   }
 
+  @UseGuards(ApiKeyGuard)
   @Post(':id/prices')
   async recordPrice(
     @Param('id', ParseIntPipe) id: number,
-    @Body('price') price: number,
+    @Body() { price }: RecordPriceDto,
   ) {
     return this.ingestionService.recordPrice(id, price);
   }

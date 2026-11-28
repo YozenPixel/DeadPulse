@@ -37,12 +37,12 @@ async function bootstrap() {
       ];
 
   app.enableCors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error(`Origin ${origin} not allowed by CORS policy`));
-      }
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      // A refused origin gets no CORS headers (rather than a 500 error)
+      callback(null, !origin || allowedOrigins.includes(origin));
     },
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
@@ -56,6 +56,8 @@ async function bootstrap() {
       transform: true,
     }),
   );
+
+  app.enableShutdownHooks();
 
   await app.listen(env.PORT);
   console.log(`DealPulse API listening on http://localhost:${env.PORT}`);

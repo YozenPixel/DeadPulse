@@ -17,15 +17,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
+    // Express middleware errors (e.g. malformed JSON) carry a 4xx statusCode
+    const rawStatus = (exception as { statusCode?: unknown } | null)
+      ?.statusCode;
+    const clientStatus =
+      typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 500
+        ? rawStatus
+        : undefined;
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : (clientStatus ?? HttpStatus.INTERNAL_SERVER_ERROR);
 
     const exceptionResponse =
       exception instanceof HttpException ? exception.getResponse() : null;
 
-    let message = 'Internal server error';
+    let message: string | string[] = 'Internal server error';
     let error = 'Internal Server Error';
 
     if (typeof exceptionResponse === 'string') {
@@ -34,11 +42,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       typeof exceptionResponse === 'object' &&
       exceptionResponse !== null
     ) {
-      const respObj = exceptionResponse as Record<string, any>;
+      const respObj = exceptionResponse as {
+        message?: string | string[];
+        error?: string;
+      };
       message = respObj.message || message;
       error = respObj.error || error;
-    } else if (exception instanceof Error) {
+    } else if (clientStatus && exception instanceof Error) {
       message = exception.message;
+      error = 'Bad Request';
     }
 
     const errorPayload = {
@@ -51,8 +63,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
 
     if (status >= 500) {
+      // Internal details are logged, never returned to the client
+      const detail =
+        exception instanceof Error ? exception.message : String(message);
       this.logger.error(
-        `[${request.method}] ${request.url} - Status ${status} - Error: ${message}`,
+        `[${request.method}] ${request.url} - Status ${status} - Error: ${detail}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {

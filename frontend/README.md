@@ -1,6 +1,6 @@
 # DealPulse Frontend
 
-Tableau de bord premium de Surveillance des Prix et d'Analytics propulsé par l'IA, construit avec **Vite**, **React 19**, **TypeScript** et **Tailwind CSS v4**.
+Tableau de bord de surveillance des prix et d'alertes, construit avec **Vite**, **React 19**, **TypeScript** et **Tailwind CSS v4**.
 
 ## Stack Technique
 
@@ -20,7 +20,7 @@ Tableau de bord premium de Surveillance des Prix et d'Analytics propulsé par l'
 
 ### Prérequis
 
-- Node.js 20+
+- Node.js 20.19+ ou 22.12+
 - npm (ou votre gestionnaire de paquets préféré)
 
 ### Installation
@@ -81,7 +81,9 @@ frontend/
     ├── globals.css       # Imports Tailwind + propriétés CSS personnalisées
     ├── vite-env.d.ts     # Déclarations de types du client Vite
     ├── pages/
-    │   └── Home.tsx      # Page d'accueil
+    │   ├── Home.tsx      # Page d'accueil
+    │   ├── Dashboard.tsx # Liste des produits suivis
+    │   └── NotFound.tsx  # Page 404
     ├── components/
     │   ├── dashboard/    # ProductDashboard, SparklineChart
     │   ├── ui/           # Badge, Button, Card, FeedbackPanel, Input
@@ -130,4 +132,4 @@ Le frontend communique avec le backend NestJS via l'URL configurée `VITE_API_UR
 2. Insérez les données de test : `npm run db:seed` (depuis `backend/`)
 3. Assurez-vous que `VITE_API_URL` pointe vers le backend en cours d'exécution
 
-Lorsque l'API est indisponible, l'application utilise automatiquement des données mock locales.
+Lorsque l'API est injoignable, le tableau de bord affiche des données de démonstration signalées par un bandeau. La création d'alerte échoue alors avec un message d'erreur.

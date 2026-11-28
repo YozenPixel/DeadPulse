@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,11 @@ interface PriceAlertModalProps {
 
 export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // One modal exists per product card: ids must be unique
+  const id = useId();
+  const titleId = `${id}-title`;
+  const emailId = `${id}-email`;
+  const priceId = `${id}-price`;
   const [email, setEmail] = useState('');
   const [targetPrice, setTargetPrice] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
@@ -24,11 +29,9 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
 
     if (open) {
       dialog.showModal();
-      /* eslint-disable react-hooks/set-state-in-effect */
       setStatus('idle');
       setMessage('');
       setTargetPrice(product ? String(product.price) : '');
-      /* eslint-enable react-hooks/set-state-in-effect */
     } else if (dialog.open) {
       dialog.close();
     }
@@ -70,13 +73,13 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="alert-modal-title"
+      aria-labelledby={titleId}
       className="fixed inset-0 z-[100] m-auto w-[min(100%-2rem,28rem)] rounded-xl border border-zinc-200 bg-white p-0 shadow-xl backdrop:bg-black/50 dark:border-zinc-800 dark:bg-zinc-950"
     >
       <div className="border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="alert-modal-title" className="text-lg font-semibold text-zinc-900 dark:text-white">
+            <h2 id={titleId} className="text-lg font-semibold text-zinc-900 dark:text-white">
               Set price alert
             </h2>
             {product && (
@@ -111,11 +114,11 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
         <form onSubmit={handleSubmit} className="px-6 py-6">
           <div className="space-y-4">
             <div>
-              <label htmlFor="alert-email" className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label htmlFor={emailId} className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                 Email address
               </label>
               <Input
-                id="alert-email"
+                id={emailId}
                 type="email"
                 required
                 autoComplete="email"
@@ -125,14 +128,14 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
               />
             </div>
             <div>
-              <label htmlFor="alert-target-price" className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              <label htmlFor={priceId} className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                 Target price (optional)
               </label>
               <Input
-                id="alert-target-price"
+                id={priceId}
                 type="number"
                 min="0"
-                step="1"
+                step="0.01"
                 placeholder="Enter your target price"
                 value={targetPrice}
                 onChange={(event) => setTargetPrice(event.target.value)}

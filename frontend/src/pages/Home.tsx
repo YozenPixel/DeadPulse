@@ -5,26 +5,26 @@ import { HeroAlertSignup } from "@/components/hero-alert-signup";
 import { Footer } from "@/components/footer";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { heroStats, type Feature } from "@/lib/constants";
+import type { Feature } from "@/lib/constants";
 
 const features: Feature[] = [
   {
     icon: TrendingDown,
-    title: "Price Drop Predictions",
+    title: "Price History",
     description:
-      "Our AI analyzes historical trends to forecast when prices will drop, so you can wait for the best deal.",
+      "See how the price of each tracked product has evolved over time before you buy.",
   },
   {
     icon: BarChart3,
-    title: "Market Analytics",
+    title: "Trend Tracking",
     description:
-      "Real-time competitor pricing, promotion detection, and category-wide market intelligence at your fingertips.",
+      "Spot rising and falling prices at a glance with a trend percentage and chart for every product.",
   },
   {
     icon: Bell,
     title: "Smart Alerts",
     description:
-      "Get notified the moment a product hits your target price. Set custom thresholds per product.",
+      "Set a target price per product, or be alerted whenever a tracked price drops.",
   },
 ];
 
@@ -32,7 +32,7 @@ export default function Home() {
   return (
     <>
       <Helmet>
-        <title>DealPulse | Premium AI Price Monitoring &amp; Analytics</title>
+        <title>DealPulse | Price Monitoring &amp; Alerts</title>
       </Helmet>
       <header className="relative overflow-hidden border-b border-zinc-200 dark:border-zinc-800">
         <div className="absolute inset-0 bg-gradient-to-br from-blue-50 via-white to-indigo-50 dark:from-zinc-950 dark:via-zinc-900 dark:to-indigo-950" />
@@ -40,15 +40,14 @@ export default function Home() {
           <div className="mx-auto max-w-2xl text-center">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-1.5 text-sm font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              AI-Powered Price Intelligence
+              Price Tracking &amp; Alerts
             </div>
             <h1 className="text-4xl font-bold tracking-tight text-zinc-900 sm:text-5xl dark:text-white">
               Never Overpay Again
             </h1>
             <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-              DealPulse aggregates prices across millions of products, detects
-              promotions, and predicts price drops using AI — so you always buy
-              at the right time.
+              DealPulse records product prices over time and alerts you when they
+              drop, so you can choose the right moment to buy.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Button asChild size="lg">
@@ -60,29 +59,6 @@ export default function Home() {
             </div>
 
             <HeroAlertSignup />
-          </div>
-
-          <div className="mt-16 grid grid-cols-2 gap-6 sm:grid-cols-4">
-            {heroStats.map((stat) => (
-              <Card
-                key={stat.label}
-                className="bg-surface-elevated/60 backdrop-blur-sm"
-              >
-                <CardContent className="p-4 text-center">
-                  <div className="text-2xl font-bold text-zinc-900 dark:text-white">
-                    {stat.value}
-                  </div>
-                  <div className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                    {stat.label}
-                  </div>
-                  {stat.footnote && (
-                    <div className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-                      {stat.footnote}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
           </div>
         </div>
       </header>

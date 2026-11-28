@@ -2,28 +2,22 @@ import { AlertsService } from './alerts.service';
 import { MailerService } from './mailer.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-describe('AlertsService', () => {
-  let service: AlertsService;
-  let mockPrisma: any;
-  let mockMailer: any;
+const HOUR = 60 * 60 * 1000;
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
 
-  beforeEach(() => {
-    mockPrisma = {
+function createMocks() {
+  return {
+    prisma: {
       priceAlert: {
         create: jest.fn(),
         findMany: jest.fn(),
         update: jest.fn(),
       },
-      priceHistory: {
-        findFirst: jest.fn(),
-      },
-      notificationLog: {
-        create: jest.fn(),
-        findMany: jest.fn(),
-      },
-    };
-
-    mockMailer = {
+      priceHistory: { findMany: jest.fn() },
+      product: { findMany: jest.fn() },
+      notificationLog: { create: jest.fn(), findMany: jest.fn() },
+    },
+    mailer: {
       sendPriceAlertEmail: jest.fn().mockResolvedValue({
         success: true,
         messageId: 'msg-test-123',
@@ -31,17 +25,46 @@ describe('AlertsService', () => {
         subject: 'Test Subject',
         timestamp: new Date().toISOString(),
       }),
-    };
+    },
+  };
+}
 
+const baseAlert = {
+  id: 10,
+  email: 'buyer@example.com',
+  productId: 1 as number | null,
+  productName: 'MacBook Pro',
+  targetPrice: null as number | null,
+  createdAt: ago(48),
+  lastNotifiedAt: null as Date | null,
+  isActive: true,
+};
+
+const prices = (latest: number, previous: number, latestAge = 1) => [
+  { id: 2, productId: 1, price: latest, date: ago(latestAge) },
+  { id: 1, productId: 1, price: previous, date: ago(100) },
+];
+
+describe('AlertsService', () => {
+  let service: AlertsService;
+  let mocks: ReturnType<typeof createMocks>;
+
+  beforeEach(() => {
+    mocks = createMocks();
     service = new AlertsService(
-      mockPrisma as unknown as PrismaService,
-      mockMailer as unknown as MailerService,
+      mocks.prisma as unknown as PrismaService,
+      mocks.mailer as unknown as MailerService,
     );
   });
 
+  const givenAlert = (overrides: Partial<typeof baseAlert> = {}) =>
+    mocks.prisma.priceAlert.findMany.mockResolvedValue([
+      { ...baseAlert, ...overrides },
+    ]);
+
   describe('create', () => {
     it('creates an alert record with target price', async () => {
-      mockPrisma.priceAlert.create.mockResolvedValue({
+      mocks.prisma.priceAlert.create.mockResolvedValue({
         id: 1,
         email: 'user@example.com',
         productId: 42,
@@ -61,72 +84,92 @@ describe('AlertsService', () => {
       expect(result.alert.id).toBe(1);
       expect(result.alert.email).toBe('user@example.com');
       expect(result.alert.targetPrice).toBe(850);
-      expect(mockPrisma.priceAlert.create).toHaveBeenCalledTimes(1);
+      expect(mocks.prisma.priceAlert.create).toHaveBeenCalledTimes(1);
     });
   });
 
-  describe('checkAlerts', () => {
-    it('triggers notification when current price <= targetPrice', async () => {
-      mockPrisma.priceAlert.findMany.mockResolvedValue([
-        {
-          id: 10,
-          email: 'buyer@example.com',
-          productId: 1,
-          productName: 'MacBook Pro',
-          targetPrice: 1900,
-          isActive: true,
-        },
-      ]);
-
-      mockPrisma.priceHistory.findFirst.mockResolvedValue({
-        productId: 1,
-        price: 1850, // lower than 1900!
-        date: new Date(),
-      });
-
-      mockPrisma.notificationLog.create.mockResolvedValue({ id: 1 });
-      mockPrisma.priceAlert.update.mockResolvedValue({ id: 10 });
+  describe('checkAlerts with a target price', () => {
+    it('notifies when current price <= targetPrice', async () => {
+      givenAlert({ targetPrice: 1900 });
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(1850, 2000));
 
       const check = await service.checkAlerts();
 
-      expect(check.totalEvaluated).toBe(1);
-      expect(check.triggeredCount).toBe(1);
       expect(check.notificationsSent).toBe(1);
-      expect(mockMailer.sendPriceAlertEmail).toHaveBeenCalledWith({
+      expect(mocks.mailer.sendPriceAlertEmail).toHaveBeenCalledWith({
         email: 'buyer@example.com',
         productName: 'MacBook Pro',
         currentPrice: 1850,
         targetPrice: 1900,
       });
-      expect(mockPrisma.notificationLog.create).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.priceAlert.update).toHaveBeenCalledTimes(1);
+      expect(mocks.prisma.notificationLog.create).toHaveBeenCalledTimes(1);
+      expect(mocks.prisma.priceAlert.update).toHaveBeenCalledTimes(1);
     });
 
-    it('does NOT trigger notification when current price > targetPrice', async () => {
-      mockPrisma.priceAlert.findMany.mockResolvedValue([
-        {
-          id: 11,
-          email: 'buyer@example.com',
-          productId: 2,
-          productName: 'Headphones',
-          targetPrice: 200,
-          isActive: true,
-        },
-      ]);
-
-      mockPrisma.priceHistory.findFirst.mockResolvedValue({
-        productId: 2,
-        price: 250, // higher than 200!
-        date: new Date(),
-      });
+    it('does not notify when current price > targetPrice', async () => {
+      givenAlert({ targetPrice: 200 });
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(250, 300));
 
       const check = await service.checkAlerts();
 
-      expect(check.totalEvaluated).toBe(1);
       expect(check.triggeredCount).toBe(0);
-      expect(check.notificationsSent).toBe(0);
-      expect(mockMailer.sendPriceAlertEmail).not.toHaveBeenCalled();
-      expect(mockPrisma.notificationLog.create).not.toHaveBeenCalled();
+      expect(mocks.mailer.sendPriceAlertEmail).not.toHaveBeenCalled();
+    });
+
+    it('does not notify twice within 24 hours', async () => {
+      givenAlert({ targetPrice: 1900, lastNotifiedAt: ago(2) });
+
+      const check = await service.checkAlerts();
+
+      expect(check.triggeredCount).toBe(0);
+      expect(mocks.prisma.priceHistory.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('checkAlerts without a target price', () => {
+    it('notifies on a new price drop', async () => {
+      givenAlert();
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(90, 100));
+
+      expect((await service.checkAlerts()).notificationsSent).toBe(1);
+    });
+
+    it('does not notify when the price rises', async () => {
+      givenAlert();
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(110, 100));
+
+      expect((await service.checkAlerts()).triggeredCount).toBe(0);
+    });
+
+    it('ignores a drop older than the last notification', async () => {
+      givenAlert({ lastNotifiedAt: ago(30) });
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(90, 100, 40));
+
+      expect((await service.checkAlerts()).triggeredCount).toBe(0);
+    });
+  });
+
+  describe('general alerts', () => {
+    it('notifies with the name of the product that dropped', async () => {
+      givenAlert({ productId: null, productName: 'DealPulse watchlist' });
+      mocks.prisma.product.findMany.mockResolvedValue([
+        { name: 'Stable', prices: prices(100, 100) },
+        { name: 'Dell XPS 13', prices: prices(1100, 1200) },
+      ]);
+
+      const check = await service.checkAlerts();
+
+      expect(check.notificationsSent).toBe(1);
+      expect(check.triggeredAlerts[0].productName).toBe('Dell XPS 13');
+    });
+
+    it('does not notify when no price dropped', async () => {
+      givenAlert({ productId: null });
+      mocks.prisma.product.findMany.mockResolvedValue([
+        { name: 'Stable', prices: prices(100, 100) },
+      ]);
+
+      expect((await service.checkAlerts(1)).triggeredCount).toBe(0);
     });
   });
 });

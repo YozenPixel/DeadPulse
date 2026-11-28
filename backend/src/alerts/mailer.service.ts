@@ -20,7 +20,7 @@ export interface EmailDispatchResult {
 export class MailerService {
   private readonly logger = new Logger(MailerService.name);
 
-  async sendPriceAlertEmail(
+  sendPriceAlertEmail(
     params: SendAlertEmailParams,
   ): Promise<EmailDispatchResult> {
     const currency = params.currency ?? 'EUR';
@@ -51,12 +51,12 @@ export class MailerService {
       contentPreview: messageContent.substring(0, 120),
     });
 
-    return {
+    return Promise.resolve({
       success: true,
       messageId,
       recipient: params.email,
       subject,
       timestamp: new Date().toISOString(),
-    };
+    });
   }
 }

@@ -37,9 +37,11 @@ export function mapProductToDto(
   }
 
   const priceHistory = sorted.map((entry) => ({
-    date: new Intl.DateTimeFormat('en', { month: 'short' }).format(
-      new Date(entry.date),
-    ),
+    date: new Intl.DateTimeFormat('en', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(entry.date)),
     price: Number(entry.price),
   }));
 

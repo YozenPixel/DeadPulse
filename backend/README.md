@@ -23,8 +23,11 @@ npm run build
 # Exécuter les tests unitaires (Jest)
 npm test
 
-# Exécuter les migrations Prisma
-npm run db:push
+# Diagnostiquer la base (lecture seule)
+npm run db:check
+
+# Appliquer les migrations Prisma
+npm run db:deploy
 
 # Insérer les données de test
 npm run db:seed
@@ -36,3 +39,6 @@ Définies dans `backend/.env` :
 - `DATABASE_URL` : URL de connexion PostgreSQL
 - `PORT` : Port d'écoute (défaut: 4000)
 - `CORS_ORIGIN` : Origines autorisées séparées par des virgules
+- `ADMIN_API_KEY` : Clé des routes d'administration (obligatoire en production)
+
+Voir le [README principal](../README.md) pour l'installation complète.

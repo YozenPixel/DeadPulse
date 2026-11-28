@@ -39,7 +39,7 @@ export function ProductDashboard({ showTitle = false, compact = false }: Product
     refetch,
   } = useQuery({
     queryKey: ['products'],
-    queryFn: () => fetchProducts(),
+    queryFn: () => fetchProducts({ limit: 100 }),
   });
 
   const products = data?.products;

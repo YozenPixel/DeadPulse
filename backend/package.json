@@ -6,6 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
+    "prebuild": "prisma generate",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
@@ -19,10 +20,14 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:generate": "prisma generate",
+    "db:check": "node scripts/check-db.cjs",
+    "db:deploy": "prisma migrate deploy",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
-    "db:setup": "prisma migrate dev && prisma db seed"
+    "db:setup": "prisma migrate dev && prisma generate && prisma db seed",
+    "prestart:dev": "prisma generate",
+    "pretest": "prisma generate"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -32,6 +37,7 @@
     "@nestjs/platform-socket.io": "^11.1.27",
     "@nestjs/throttler": "^6.7.1",
     "@nestjs/websockets": "^11.1.27",
+    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.8.0",
     "@prisma/config": "^7.8.0",
     "class-transformer": "^0.5.1",
@@ -64,7 +70,7 @@
     "ts-loader": "^9.5.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
-    "typescript": "^5.7.3",
+    "typescript": "^5.9.3",
     "typescript-eslint": "^8.20.0"
   },
   "jest": {
@@ -83,8 +89,5 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
-  },
-  "prisma": {
-    "seed": "ts-node --transpile-only prisma/seed.ts"
   }
 }

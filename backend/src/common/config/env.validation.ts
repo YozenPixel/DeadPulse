@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MinLength,
   validateSync,
 } from 'class-validator';
 
@@ -31,9 +32,16 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   CORS_ORIGIN?: string;
+
+  @IsString()
+  @MinLength(16)
+  @IsOptional()
+  ADMIN_API_KEY?: string;
 }
 
-export function validateEnvironment(config: Record<string, unknown>): EnvironmentVariables {
+export function validateEnvironment(
+  config: Record<string, unknown>,
+): EnvironmentVariables {
   const validatedConfig = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
   });
@@ -46,7 +54,7 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
     const formattedErrors = errors
       .map((err) => {
         const constraints = Object.values(err.constraints || {}).join(', ');
-        return `  - ${err.property}: ${constraints} (got: ${JSON.stringify(config[err.property])})`;
+        return `  - ${err.property}: ${constraints} (check the value of ${err.property})`;
       })
       .join('\n');
 

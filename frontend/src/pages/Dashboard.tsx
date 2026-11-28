@@ -19,7 +19,7 @@ export default function Dashboard() {
               Live Market Watchlist
             </h1>
             <p className="mt-2 text-zinc-600 dark:text-zinc-400">
-              Track prices, trends, and predictions for your favorite products in real-time.
+              Track prices and trends for your favorite products.
             </p>
           </div>
           <Button asChild variant="outline" size="sm">

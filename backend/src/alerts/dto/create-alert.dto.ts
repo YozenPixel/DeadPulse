@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -16,6 +17,9 @@ export class CreateAlertDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(64)
+  @Matches(/^(general|[1-9]\d{0,8})$/, {
+    message: 'productId must be "general" or a positive integer',
+  })
   productId: string;
 
   @IsString()

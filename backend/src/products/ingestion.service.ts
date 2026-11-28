@@ -1,14 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { ProductsService } from './products.service';
-
-export interface IngestItemDto {
-  sku: string;
-  name: string;
-  price: number;
-  date?: string | Date;
-}
+import { IngestItemDto } from './dto/ingest-item.dto';
 
 export interface IngestionResult {
   processed: number;
@@ -28,6 +22,14 @@ export class IngestionService {
   ) {}
 
   async recordPrice(productId: number, price: number, date: Date = new Date()) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true },
+    });
+    if (!product) {
+      throw new NotFoundException(`Product #${productId} not found`);
+    }
+
     const record = await this.prisma.priceHistory.create({
       data: {
         productId,
@@ -58,8 +60,6 @@ export class IngestionService {
     let totalAlertsTriggered = 0;
 
     for (const item of items) {
-      if (!item.sku || !item.name || item.price == null) continue;
-
       let product = await this.prisma.product.findUnique({
         where: { sku: item.sku },
       });

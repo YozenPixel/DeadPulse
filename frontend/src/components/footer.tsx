@@ -25,7 +25,7 @@ export function Footer() {
         <div>
           <p className="font-semibold text-zinc-700 dark:text-zinc-300">DealPulse</p>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Premium AI Price Monitoring &amp; Analytics
+            Price Monitoring &amp; Alerts
           </p>
         </div>
 
@@ -52,11 +52,6 @@ export function Footer() {
             ))}
           </ul>
         </nav>
-
-        <p className="max-w-xl text-xs text-zinc-400 dark:text-zinc-500">
-          Metrics shown on this page are illustrative based on aggregated market data.
-          Prediction accuracy varies by category and retailer.
-        </p>
 
         <p className="text-xs text-zinc-400 dark:text-zinc-500">
           &copy; {new Date().getFullYear()} DealPulse. All rights reserved.

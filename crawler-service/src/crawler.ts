@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { parsePrice } from './parse-price';
 
 export interface ScrapeResult {
   sku: string;
@@ -19,13 +20,13 @@ export class WebCrawler {
       const priceElement = await page.waitForSelector('.product-price, [data-price], .price', {
         timeout: 5000,
       });
-      const priceText = priceElement ? await priceElement.innerText() : '0';
+      const priceText = await priceElement.innerText();
       const name = (await page.title()) || 'Unknown Product';
       const cleanSku = sku || url.split('/').filter(Boolean).pop() || 'item-unknown';
 
       return {
         sku: cleanSku,
-        price: parseFloat(priceText.replace(/[^0-9.]/g, '')) || 0,
+        price: parsePrice(priceText),
         currency: 'EUR',
         name,
       };
@@ -45,7 +46,12 @@ export class WebCrawler {
     const result = await this.scrapeProduct(url, sku);
     const response = await fetch(`${apiUrl}/products/ingest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(process.env.ADMIN_API_KEY
+          ? { 'x-api-key': process.env.ADMIN_API_KEY }
+          : {}),
+      },
       body: JSON.stringify([
         {
           sku: result.sku,

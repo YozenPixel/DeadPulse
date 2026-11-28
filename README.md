@@ -42,74 +42,180 @@ DealPulse agrège les historiques de prix, calcule les tendances de marché et n
 
 | Dossier | Rôle & Technologies |
 |---|---|
-| [`frontend/`](file:///c:/Projects/DeadPulse/frontend) | Application web SPA (React 19, Vite, Tailwind CSS v4, TanStack Query, Vitest). |
-| [`backend/`](file:///c:/Projects/DeadPulse/backend) | API REST complète (NestJS 11, Prisma 7, Throttler, Helmet, Jest). |
-| [`crawler-service/`](file:///c:/Projects/DeadPulse/crawler-service) | Service de scraping automatisé (Playwright) connecté à l'API d'ingestion. |
-| [`infrastructure/`](file:///c:/Projects/DeadPulse/infrastructure) | Configuration Docker Compose pour PostgreSQL 16 avec healthcheck et persistance. |
+| [`frontend/`](frontend) | Application web SPA (React 19, Vite, Tailwind CSS v4, TanStack Query, Vitest). |
+| [`backend/`](backend) | API REST complète (NestJS 11, Prisma 7, Throttler, Helmet, Jest). |
+| [`crawler-service/`](crawler-service) | Service de scraping automatisé (Playwright) connecté à l'API d'ingestion. |
+| [`infrastructure/`](infrastructure) | Configuration Docker Compose pour PostgreSQL 16 avec healthcheck et persistance. |
 
 ---
 
-## Pour Commencer
+## Installation
 
 ### Prérequis
 
-- **Node.js** 20+ (avec npm)
-- **Docker** et Docker Compose (pour PostgreSQL)
+- **Node.js** 20.19+ ou 22.12+ (avec npm)
+- **PostgreSQL** 16 ou plus récent : installé sur la machine, **ou** via Docker
 - **Git**
 
-### Installation
+### 1. Installer les dépendances
+
+Depuis la racine du projet (une seule commande pour tous les services) :
 
 ```bash
-# Installer toutes les dépendances de tous les workspaces en une seule commande
 npm install
 ```
 
-### Configuration des Variables d'Environnement
+### 2. Préparer la base de données
 
-Dans `backend/` :
+Choisissez **une** des deux options. Elles utilisent toutes deux le port `5432` : un PostgreSQL local déjà démarré empêche le conteneur Docker d'y accéder.
+
+**Option A : PostgreSQL installé sur la machine**
+
+Ouvrez `psql` avec un compte administrateur. Sous Windows (adaptez le numéro de version) :
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost
+```
+
+Puis créez un utilisateur et une base, avec votre propre mot de passe :
+
+```sql
+CREATE ROLE dealpulse WITH LOGIN CREATEDB PASSWORD 'votre-mot-de-passe';
+CREATE DATABASE dealpulse OWNER dealpulse;
+```
+
+`CREATEDB` ne sert qu'à `prisma migrate dev` (base temporaire) ; retirez-le en production.
+
+**Option B : Docker**
+
 ```bash
-cp backend/.env.example backend/.env
+npm run db:up
 ```
 
-Contenu par défaut :
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/dealpulse?schema=public"
-PORT=4000
-CORS_ORIGIN=http://localhost:3000,http://localhost:5173
+### 3. Configurer les variables d'environnement
+
+Créez `backend/.env` à partir de l'exemple (**ne l'écrasez pas s'il existe déjà**) :
+
+```powershell
+Copy-Item backend/.env.example backend/.env    # PowerShell
 ```
 
-*(Optionnel)* Dans `frontend/` :
+```bash
+cp backend/.env.example backend/.env           # macOS, Linux, Git Bash
+```
+
+| Variable | Obligatoire | Description |
+|---|---|---|
+| `DATABASE_URL` | Oui | Connexion PostgreSQL. Option A : `postgresql://dealpulse:votre-mot-de-passe@localhost:5432/dealpulse?schema=public`. Option B : gardez la valeur de l'exemple. |
+| `PORT` | Non | Port de l'API (défaut `4000`). |
+| `CORS_ORIGIN` | Non | Origines autorisées, séparées par des virgules. |
+| `ADMIN_API_KEY` | En production | Clé des routes d'administration, 16 caractères minimum. |
+| `NODE_ENV` | Non | `development` (défaut), `production` ou `test`. |
+
+Les caractères spéciaux d'un mot de passe doivent être encodés dans l'URL (`@` devient `%40`, `#` devient `%23`).
+
+*(Optionnel)* Pour une API sur une autre adresse, créez `frontend/.env.local` :
+
 ```env
 VITE_API_URL=http://localhost:4000
 ```
 
----
+### La clé `ADMIN_API_KEY`
 
-## Démarrage Rapide
+C'est un mot de passe partagé entre l'API et les programmes d'administration (crawler, scripts). Il protège `POST /products/ingest`, `POST /products/:id/prices`, `GET /alerts`, `POST /alerts/check` et `GET /alerts/history`, c'est-à-dire l'injection de prix et la lecture des emails abonnés. La consultation des produits et la création d'une alerte restent publiques.
 
-### 1. Démarrer la Base de Données
+| Situation | Effet sur les routes protégées |
+|---|---|
+| Clé définie | En-tête `x-api-key` obligatoire |
+| Clé absente, développement | Ouvertes |
+| Clé absente, `NODE_ENV=production` | Refusées (401) |
+
+Générez une clé aléatoire (43 caractères) :
 
 ```bash
-# Démarrer le conteneur PostgreSQL
-npm run db:up
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
 
-# Appliquer le schéma Prisma et insérer les données d'exemple (seed)
+Ajoutez-la dans `backend/.env` (`ADMIN_API_KEY=la-clé-générée`) et redémarrez l'API. Une ligne `ADMIN_API_KEY=` vide bloque le démarrage : commentez-la ou renseignez-la. Ne placez jamais cette clé dans le frontend ni dans git.
+
+Exemple d'appel :
+
+```bash
+curl -H "x-api-key: VOTRE_CLE" http://localhost:4000/alerts
+```
+
+Pour le crawler, définissez la même variable `ADMIN_API_KEY` dans son environnement.
+
+### 4. Créer les tables et les données d'exemple
+
+**Première installation (base vide) :**
+
+```bash
 npm run db:setup
 ```
 
-### 2. Démarrer le Backend
+> **Attention :** le seed efface les produits, l'historique des prix et les alertes avant d'insérer les exemples. Ne lancez pas `db:setup` sur une base contenant des données à conserver.
+
+**Base existante :** vérifiez d'abord son état (lecture seule, aucune modification) :
 
 ```bash
-npm run start:backend
+npm run db:check
 ```
-L'API écoute sur `http://localhost:4000`.
 
-### 3. Démarrer le Frontend
+| Résultat de `db:check` | Action |
+|---|---|
+| Base vide | `npm run db:deploy` |
+| Historique présent, migrations en attente | Sauvegarde, puis `npm run db:deploy` |
+| Base à jour | Rien à faire |
+| Schéma à jour sans historique (`db push`) | Exécuter dans `backend/` les commandes `prisma migrate resolve --applied …` affichées |
+| Schéma différent sans historique | Sauvegarder, comparer le SQL affiché, ne déclarer appliquées que les migrations déjà présentes, puis `npm run db:deploy` |
+
+Sauvegarde (Windows) :
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" -U dealpulse -h localhost -Fc -f dealpulse.dump dealpulse
+```
+
+Évitez `prisma migrate reset` : cette commande supprime toutes les données.
+
+---
+
+## Démarrage
+
+Dans deux terminaux, depuis la racine :
 
 ```bash
-npm run start:frontend
+npm run start:backend     # API sur http://localhost:4000
 ```
-L'application web s'ouvre sur `http://localhost:3000`.
+
+```bash
+npm run start:frontend    # Application sur http://localhost:3000
+```
+
+Vérification : `http://localhost:4000/products` renvoie la liste des produits, et le tableau de bord (`http://localhost:3000/dashboard`) s'affiche sans bandeau « Showing demo data ».
+
+Le crawler (`crawler-service/`) est une bibliothèque : il n'a pas encore de commande de lancement ni de planification.
+
+### Production
+
+```bash
+npm run build:all
+npm run db:deploy
+npm run start:prod --workspace=backend    # avec NODE_ENV=production et ADMIN_API_KEY
+```
+
+Le frontend compilé se trouve dans `frontend/dist/` et se sert comme des fichiers statiques (renvoyer `index.html` pour les routes inconnues). `VITE_API_URL` est figée au moment du build.
+
+### Dépannage
+
+| Symptôme | Cause probable |
+|---|---|
+| `authentification par mot de passe échouée` (`P1000`, `28P01`) | Identifiants de `DATABASE_URL` incorrects |
+| `ECONNREFUSED` sur le port 5432 | PostgreSQL arrêté |
+| `Cannot find module '.prisma/client'` ou types Prisma manquants | `npm run db:generate` |
+| `Configuration validation failed` | Variable invalide dans `backend/.env` (nommée dans le message) |
+| Bandeau « Showing demo data » | API arrêtée ou `VITE_API_URL` incorrecte |
+| Erreur CORS dans le navigateur | Ajouter l'adresse du frontend à `CORS_ORIGIN` |
 
 ---
 
@@ -135,6 +241,18 @@ L'application web s'ouvre sur `http://localhost:3000`.
 
 ---
 
+### Déclenchement des alertes
+
+| Type d'alerte | Notification quand |
+|---|---|
+| Produit avec prix cible | Le prix actuel est inférieur ou égal à la cible |
+| Produit sans prix cible | Un nouveau prix est inférieur au précédent |
+| Générale (`productId: "general"`) | Le prix de n'importe quel produit baisse |
+
+Une même alerte notifie au plus une fois toutes les 24 heures . Passé ce délai, seule une baisse encore d'actualité est signalée. Les emails sont **simulés** : ils sont écrits dans les journaux, pas envoyés.
+
+---
+
 ## Tests et Assurance Qualité
 
 Le projet intègre une suite de tests automatisés couvrant le backend et le frontend :
@@ -149,7 +267,10 @@ npm run test:backend
 # Exécuter uniquement les tests frontend (Vitest)
 npm run test:frontend
 
-# Vérification du typage et du linting
+# Test de bout en bout du backend
+npm run test:e2e
+
+# Linting (frontend et backend)
 npm run lint:all
 ```
 

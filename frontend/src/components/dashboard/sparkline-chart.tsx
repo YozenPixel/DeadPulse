@@ -1,5 +1,3 @@
-'use client';
-
 import type { PricePoint } from '@/lib/mock-data';
 import { trendLabel } from '@/lib/format';
 
@@ -80,8 +78,8 @@ export function SparklineChart({ data, trend, productName }: SparklineChartProps
           </tr>
         </thead>
         <tbody>
-          {chartData.map((point) => (
-            <tr key={`${point.date}-${point.price}`}>
+          {chartData.map((point, index) => (
+            <tr key={`${index}-${point.date}`}>
               <td>{point.date}</td>
               <td>{point.price}</td>
             </tr>

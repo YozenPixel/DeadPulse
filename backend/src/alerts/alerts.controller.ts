@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AlertsService } from './alerts.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
+import { CheckAlertsDto } from './dto/check-alerts.dto';
+import { ApiKeyGuard } from '../common/guards/api-key.guard';
 
 @Controller('alerts')
 export class AlertsController {
@@ -13,17 +15,20 @@ export class AlertsController {
     return this.alertsService.create(createAlertDto);
   }
 
+  @UseGuards(ApiKeyGuard)
   @Get()
   async findAll(@Query('email') email?: string) {
     return this.alertsService.findAll(email);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseGuards(ApiKeyGuard)
   @Post('check')
-  async triggerCheck(@Body('productId') productId?: number) {
+  async triggerCheck(@Body() { productId }: CheckAlertsDto) {
     return this.alertsService.checkAlerts(productId);
   }
 
+  @UseGuards(ApiKeyGuard)
   @Get('history')
   async getHistory(@Query('email') email?: string) {
     return this.alertsService.getNotificationHistory(email);
