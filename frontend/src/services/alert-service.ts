@@ -11,14 +11,6 @@ export interface CreateAlertPayload {
 export interface CreateAlertResponse {
   ok: boolean;
   message: string;
-  alert?: {
-    id: number;
-    email: string;
-    productId: string;
-    productName: string;
-    targetPrice?: number;
-    createdAt: string;
-  };
 }
 
 /** Rejects when the server did not record the alert. */

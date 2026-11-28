@@ -86,9 +86,6 @@ describe('AlertsService', () => {
       });
 
       expect(result.ok).toBe(true);
-      expect(result.alert.id).toBe(1);
-      expect(result.alert.email).toBe('user@example.com');
-      expect(result.alert.targetPrice).toBe(850);
       expect(mocks.prisma.priceAlert.create).toHaveBeenCalledTimes(1);
     });
   });

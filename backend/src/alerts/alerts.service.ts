@@ -1,9 +1,4 @@
-import {
-  HttpException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
@@ -42,11 +37,22 @@ export class AlertsService {
     private readonly mailer: MailerService,
   ) {}
 
+  /**
+   * Public endpoint: the answer is identical whether the alert is new, already
+   * registered or over the per-address quota, so it reveals nothing about an
+   * e-mail address.
+   */
   async create(createAlertDto: CreateAlertDto) {
+    const { email } = createAlertDto;
     const productId =
       createAlertDto.productId === 'general'
         ? null
-        : Number.parseInt(createAlertDto.productId, 10);
+        : Number(createAlertDto.productId);
+    const targetPrice = createAlertDto.targetPrice ?? null;
+    const response = {
+      ok: true,
+      message: 'Price alert registered successfully.',
+    };
 
     // Never trust a client-supplied name: it ends up in outgoing e-mails
     let productName = GENERAL_ALERT_NAME;
@@ -62,52 +68,28 @@ export class AlertsService {
     }
 
     const duplicate = await this.prisma.priceAlert.findFirst({
-      where: {
-        email: createAlertDto.email,
-        productId,
-        targetPrice: createAlertDto.targetPrice ?? null,
-        isActive: true,
-      },
+      where: { email, productId, targetPrice, isActive: true },
+      select: { id: true },
     });
-    if (!duplicate) {
-      const activeAlerts = await this.prisma.priceAlert.count({
-        where: { email: createAlertDto.email, isActive: true },
-      });
-      if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
-        throw new HttpException('Alert quota reached', 429);
-      }
+    if (duplicate) return response;
+
+    const activeAlerts = await this.prisma.priceAlert.count({
+      where: { email, isActive: true },
+    });
+    if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
+      this.logger.warn(`Alert quota reached for ${email}`);
+      return response;
     }
 
-    const createAlert = () =>
-      this.prisma.priceAlert.create({
-        data: {
-          email: createAlertDto.email,
-          productId: Number.isNaN(productId) ? null : productId,
-          productName,
-          targetPrice: createAlertDto.targetPrice ?? null,
-          isActive: true,
-        },
-      });
-    const alert = duplicate ?? (await createAlert());
+    const alert = await this.prisma.priceAlert.create({
+      data: { email, productId, productName, targetPrice, isActive: true },
+    });
 
     this.logger.log(
-      `Created price alert #${alert.id} for ${alert.email} on "${alert.productName}" (target: ${alert.targetPrice?.toString() ?? 'none'})`,
+      `Created price alert #${alert.id} for ${email} on product ${productId ?? 'general'}`,
     );
 
-    return {
-      ok: true,
-      message: 'Price alert registered successfully.',
-      alert: {
-        id: alert.id,
-        email: alert.email,
-        productId: alert.productId
-          ? String(alert.productId)
-          : createAlertDto.productId,
-        productName: alert.productName,
-        targetPrice: alert.targetPrice ? Number(alert.targetPrice) : undefined,
-        createdAt: alert.createdAt.toISOString(),
-      },
-    };
+    return response;
   }
 
   async findAll(email?: string) {
