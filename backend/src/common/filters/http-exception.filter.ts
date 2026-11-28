@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { redactUrl } from '../utils/sanitize';
+import { redactEmails, redactUrl } from '../utils/sanitize';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -50,10 +50,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = respObj.message || message;
       error = respObj.error || error;
     } else if (clientStatus && exception instanceof Error) {
-      message = exception.message;
+      // Parser messages quote the body, which may hold personal data
+      message =
+        clientStatus === 413
+          ? 'Request body too large'
+          : 'Invalid request body';
       error = 'Bad Request';
     }
 
+    if (typeof message === 'string') message = redactEmails(message);
     const safeUrl = redactUrl(request.url);
 
     const errorPayload = {
@@ -70,8 +75,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const detail =
         exception instanceof Error ? exception.message : String(message);
       this.logger.error(
-        `[${request.method}] ${safeUrl} - Status ${status} - Error: ${detail}`,
-        exception instanceof Error ? exception.stack : undefined,
+        `[${request.method}] ${safeUrl} - Status ${status} - Error: ${redactEmails(detail)}`,
+        exception instanceof Error
+          ? redactEmails(exception.stack ?? '')
+          : undefined,
       );
     } else {
       this.logger.warn(

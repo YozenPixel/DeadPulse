@@ -24,6 +24,18 @@ interface PriceMatch {
   productName?: string;
 }
 
+interface LatestPrice {
+  price: unknown;
+  date: Date;
+}
+
+type DueAlert = Awaited<
+  ReturnType<PrismaService['priceAlert']['findMany']>
+>[number];
+
+/** Alerts loaded per database round trip. */
+const EVALUATION_BATCH = 500;
+
 const GENERAL_ALERT_NAME = 'DealPulse watchlist';
 
 /** Minimum delay between two notifications for the same alert. */
@@ -32,6 +44,7 @@ const NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 @Injectable()
 export class AlertsService {
   private readonly logger = new Logger(AlertsService.name);
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -120,86 +133,74 @@ export class AlertsService {
    * - general alert (no product): any product has a new drop.
    * A "new drop" is lower than the previous price and more recent than the
    * alert creation or its last notification.
+   * Evaluations run one at a time, so concurrent calls cannot notify twice.
    */
-  async checkAlerts(targetProductId?: number): Promise<AlertCheckResult> {
-    const alerts = await this.prisma.priceAlert.findMany({
-      where: {
-        isActive: true,
-        ...(targetProductId
-          ? { OR: [{ productId: targetProductId }, { productId: null }] }
-          : {}),
-      },
-    });
+  checkAlerts(productIds?: number[]): Promise<AlertCheckResult> {
+    const run = this.queue.then(() => this.evaluate(productIds));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
 
+  private async evaluate(productIds?: number[]): Promise<AlertCheckResult> {
+    const cutoff = new Date(Date.now() - NOTIFICATION_COOLDOWN_MS);
     const result: AlertCheckResult = {
-      totalEvaluated: alerts.length,
+      totalEvaluated: 0,
       triggeredCount: 0,
       notificationsSent: 0,
       triggeredAlerts: [],
     };
+    // Each product's prices are read once per run
+    const prices = new Map<number, Promise<LatestPrice[]>>();
+    let drops: Awaited<ReturnType<AlertsService['findLatestDrops']>> | null =
+      null;
+    let cursor = 0;
 
-    const due = alerts.filter(
-      (alert) =>
-        !alert.lastNotifiedAt ||
-        Date.now() - alert.lastNotifiedAt.getTime() >= NOTIFICATION_COOLDOWN_MS,
-    );
-
-    const hasGeneralAlert = due.some((alert) => alert.productId === null);
-    const drops = hasGeneralAlert
-      ? await this.findLatestDrops(targetProductId)
-      : [];
-
-    for (const alert of due) {
-      const since = alert.lastNotifiedAt ?? alert.createdAt;
-      const match: PriceMatch | null | undefined =
-        alert.productId === null
-          ? drops.find((drop) => drop.date > since)
-          : await this.matchProductAlert(alert, since);
-
-      if (!match) continue;
-
-      const productName = match.productName ?? alert.productName;
-      const targetPrice =
-        alert.productId !== null && alert.targetPrice
-          ? Number(alert.targetPrice)
-          : null;
-
-      result.triggeredCount++;
-      result.triggeredAlerts.push({
-        alertId: alert.id,
-        email: alert.email,
-        productName,
-        targetPrice,
-        currentPrice: match.price,
+    for (;;) {
+      const alerts = await this.prisma.priceAlert.findMany({
+        where: {
+          isActive: true,
+          id: { gt: cursor },
+          AND: [
+            {
+              OR: [
+                { lastNotifiedAt: null },
+                { lastNotifiedAt: { lte: cutoff } },
+              ],
+            },
+            productIds
+              ? {
+                  OR: [{ productId: { in: productIds } }, { productId: null }],
+                }
+              : {},
+          ],
+        },
+        orderBy: { id: 'asc' },
+        take: EVALUATION_BATCH,
       });
+      result.totalEvaluated += alerts.length;
 
-      // Dispatch notification
-      const dispatch = await this.mailer.sendPriceAlertEmail({
-        email: alert.email,
-        productName,
-        currentPrice: match.price,
-        targetPrice,
-      });
+      for (const alert of alerts) {
+        if (alert.lastNotifiedAt && alert.lastNotifiedAt > cutoff) continue;
 
-      if (dispatch.success) {
-        result.notificationsSent++;
+        const since = alert.lastNotifiedAt ?? alert.createdAt;
+        let match: PriceMatch | null | undefined;
+        if (alert.productId === null) {
+          drops ??= await this.findLatestDrops(productIds);
+          match = drops.find((drop) => drop.date > since);
+        } else {
+          let latest = prices.get(alert.productId);
+          if (!latest) {
+            latest = this.latestPrices(alert.productId);
+            prices.set(alert.productId, latest);
+          }
+          match = this.matchProductAlert(alert, await latest, since);
+        }
 
-        // Record in notification history and update lastNotifiedAt
-        await this.prisma.notificationLog.create({
-          data: {
-            alertId: alert.id,
-            email: alert.email,
-            subject: dispatch.subject,
-            message: `Price drop triggered at ${match.price} EUR (target: ${targetPrice ?? 'N/A'} EUR)`,
-            status: 'SENT',
-          },
-        });
-
-        await this.prisma.priceAlert.update({
-          where: { id: alert.id },
-          data: { lastNotifiedAt: new Date() },
-        });
+        if (match) await this.notify(alert, match, result);
       }
+
+      if (alerts.length < EVALUATION_BATCH) break;
+      cursor = alerts[alerts.length - 1].id;
     }
 
     this.logger.log(
@@ -209,17 +210,74 @@ export class AlertsService {
     return result;
   }
 
-  private async matchProductAlert(
-    alert: { productId: number | null; targetPrice: unknown },
-    since: Date,
-  ): Promise<PriceMatch | null> {
-    if (alert.productId === null) return null;
+  private async notify(
+    alert: DueAlert,
+    match: PriceMatch,
+    result: AlertCheckResult,
+  ) {
+    // Claim first: only the caller that moves lastNotifiedAt may send
+    const claim = await this.prisma.priceAlert.updateMany({
+      where: { id: alert.id, lastNotifiedAt: alert.lastNotifiedAt },
+      data: { lastNotifiedAt: new Date() },
+    });
+    if (claim.count === 0) return;
 
-    const [latest, previous] = await this.prisma.priceHistory.findMany({
-      where: { productId: alert.productId },
+    const productName = match.productName ?? alert.productName;
+    const targetPrice =
+      alert.productId !== null && alert.targetPrice
+        ? Number(alert.targetPrice)
+        : null;
+
+    result.triggeredCount++;
+    result.triggeredAlerts.push({
+      alertId: alert.id,
+      email: alert.email,
+      productName,
+      targetPrice,
+      currentPrice: match.price,
+    });
+
+    const dispatch = await this.mailer.sendPriceAlertEmail({
+      email: alert.email,
+      productName,
+      currentPrice: match.price,
+      targetPrice,
+    });
+
+    if (!dispatch.success) {
+      // Release the claim so the next run retries
+      await this.prisma.priceAlert.updateMany({
+        where: { id: alert.id },
+        data: { lastNotifiedAt: alert.lastNotifiedAt },
+      });
+      return;
+    }
+
+    result.notificationsSent++;
+    await this.prisma.notificationLog.create({
+      data: {
+        alertId: alert.id,
+        email: alert.email,
+        subject: dispatch.subject,
+        message: `Price drop triggered at ${match.price} EUR (target: ${targetPrice ?? 'N/A'} EUR)`,
+        status: 'SENT',
+      },
+    });
+  }
+
+  private latestPrices(productId: number): Promise<LatestPrice[]> {
+    return this.prisma.priceHistory.findMany({
+      where: { productId },
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
       take: 2,
     });
+  }
+
+  private matchProductAlert(
+    alert: { targetPrice: unknown },
+    [latest, previous]: LatestPrice[],
+    since: Date,
+  ): PriceMatch | null {
     if (!latest) return null;
 
     const price = Number(latest.price);
@@ -235,10 +293,10 @@ export class AlertsService {
 
   /** Products whose latest price is lower than the one before it. */
   private async findLatestDrops(
-    productId?: number,
+    productIds?: number[],
   ): Promise<Array<{ productName: string; price: number; date: Date }>> {
     const products = await this.prisma.product.findMany({
-      where: productId ? { id: productId } : {},
+      where: productIds ? { id: { in: productIds } } : {},
       include: {
         prices: { orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 2 },
       },

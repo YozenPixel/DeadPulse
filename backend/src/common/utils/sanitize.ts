@@ -9,7 +9,15 @@ export function maskEmail(email: string): string {
   return domain ? `${local.charAt(0)}***@${domain}` : '***';
 }
 
-/** Hides the e-mail address carried by a query string before logging a URL. */
+/** Hides anything that looks like an address, URL-encoded or not. */
+export function redactEmails(text: string): string {
+  return text.replace(
+    /[^\s/?&=:"'<>(),;]+(?:@|%40)[\p{L}\p{N}.-]+\.\p{L}{2,}/giu,
+    '***',
+  );
+}
+
+/** Hides e-mail addresses carried by a URL before it is logged or echoed. */
 export function redactUrl(url: string): string {
-  return url.replace(/([?&]email=)[^&]*/gi, '$1***');
+  return redactEmails(url.replace(/([?&]email=)[^&]*/gi, '$1***'));
 }

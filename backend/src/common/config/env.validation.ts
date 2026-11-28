@@ -1,6 +1,7 @@
 import { plainToInstance, Type } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -41,6 +42,16 @@ export class EnvironmentVariables {
   @IsOptional()
   ADMIN_API_KEY?: string;
 
+  /** Local development only: opens admin routes when no key is set. */
+  @IsIn(['true', 'false'])
+  @IsOptional()
+  ALLOW_OPEN_ADMIN?: string;
+
+  /** Host names the API answers to (comma separated, without port). */
+  @IsString()
+  @IsOptional()
+  ALLOWED_HOSTS?: string;
+
   /** Listening address. Defaults to loopback outside production. */
   @IsString()
   @IsOptional()
@@ -59,6 +70,9 @@ export class EnvironmentVariables {
 function productionErrors(env: EnvironmentVariables): string[] {
   if (env.NODE_ENV !== Environment.Production) return [];
   const errors: string[] = [];
+  if (env.ALLOW_OPEN_ADMIN === 'true') {
+    errors.push('  - ALLOW_OPEN_ADMIN: forbidden in production');
+  }
   if (!env.ADMIN_API_KEY) {
     errors.push('  - ADMIN_API_KEY: required in production');
   }

@@ -15,7 +15,7 @@ function createMocks() {
         findFirst: jest.fn(),
         count: jest.fn().mockResolvedValue(0),
         findMany: jest.fn(),
-        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       priceHistory: { findMany: jest.fn() },
       product: {
@@ -111,7 +111,7 @@ describe('AlertsService', () => {
         targetPrice: 1900,
       });
       expect(mocks.prisma.notificationLog.create).toHaveBeenCalledTimes(1);
-      expect(mocks.prisma.priceAlert.update).toHaveBeenCalledTimes(1);
+      expect(mocks.prisma.priceAlert.updateMany).toHaveBeenCalledTimes(1);
     });
 
     it('does not notify when current price > targetPrice', async () => {
@@ -157,6 +157,30 @@ describe('AlertsService', () => {
     });
   });
 
+  describe('concurrency', () => {
+    beforeEach(() => {
+      givenAlert({ targetPrice: 1900 });
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(1850, 2000));
+    });
+
+    it('does not send when another run claimed the alert', async () => {
+      mocks.prisma.priceAlert.updateMany.mockResolvedValue({ count: 0 });
+
+      expect((await service.checkAlerts()).triggeredCount).toBe(0);
+      expect(mocks.mailer.sendPriceAlertEmail).not.toHaveBeenCalled();
+    });
+
+    it('releases the claim when sending fails', async () => {
+      mocks.mailer.sendPriceAlertEmail.mockResolvedValue({ success: false });
+
+      expect((await service.checkAlerts()).notificationsSent).toBe(0);
+      expect(mocks.prisma.priceAlert.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 10 },
+        data: { lastNotifiedAt: null },
+      });
+    });
+  });
+
   describe('general alerts', () => {
     it('notifies with the name of the product that dropped', async () => {
       givenAlert({ productId: null, productName: 'DealPulse watchlist' });
@@ -177,7 +201,7 @@ describe('AlertsService', () => {
         { name: 'Stable', prices: prices(100, 100) },
       ]);
 
-      expect((await service.checkAlerts(1)).triggeredCount).toBe(0);
+      expect((await service.checkAlerts([1])).triggeredCount).toBe(0);
     });
   });
 });

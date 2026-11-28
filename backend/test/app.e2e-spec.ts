@@ -141,6 +141,23 @@ describe('API security (e2e)', () => {
       .expect(400);
   });
 
+  it('refuses an unknown Host header (DNS rebinding)', async () => {
+    await http().get('/').set('Host', 'rebind.evil.test').expect(421);
+    await http().get('/').set('Host', 'localhost:4000').expect(200);
+  });
+
+  it('does not echo addresses or request bodies', async () => {
+    const missing = await http().get('/nothing/leak@example.com').expect(404);
+    const broken = await http()
+      .post('/alerts/check')
+      .set('Content-Type', 'application/json')
+      .send('{"email": leak@example.com}')
+      .expect(400);
+    for (const res of [missing, broken]) {
+      expect(JSON.stringify(res.body)).not.toContain('leak');
+    }
+  });
+
   // Alert creation is limited to 5 requests per minute: keep this test last
   it('hardens public alert creation', async () => {
     const created = await http().post('/alerts').send(alert).expect(201);

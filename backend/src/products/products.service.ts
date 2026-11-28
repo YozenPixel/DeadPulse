@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { MAX_PRICE_POINTS } from '../common/constants';
+import { MAX_LIST_PRICE_POINTS, MAX_PRICE_POINTS } from '../common/constants';
 import type { Product, PriceHistory, Prisma } from '@prisma/client';
 
 export type ProductWithPrices = Product & { prices: PriceHistory[] };
@@ -29,7 +29,7 @@ export class ProductsService {
     { data: PaginatedProductsResult; timestamp: number }
   >();
   private readonly ttl = 30000; // 30 seconds cache
-  private readonly maxEntries = 100;
+  private readonly maxEntries = 20;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -69,7 +69,7 @@ export class ProductsService {
         where,
         include: {
           // Newest points only, so responses stay bounded
-          prices: { orderBy: { date: 'desc' }, take: MAX_PRICE_POINTS },
+          prices: { orderBy: { date: 'desc' }, take: MAX_LIST_PRICE_POINTS },
         },
         orderBy: { id: 'asc' },
         skip: (page - 1) * limit,
@@ -87,12 +87,8 @@ export class ProductsService {
       },
     };
 
-    if (this.cache.size >= this.maxEntries) {
-      // Map keeps insertion order: drop the oldest entry
-      const [oldest] = this.cache.keys();
-      this.cache.delete(oldest);
-    }
-    this.cache.set(cacheKey, { data: result, timestamp: now });
+    // Free-text queries are unbounded: they are never kept in memory
+    if (!search && !category) this.remember(cacheKey, result, now);
     return result;
   }
 
@@ -103,6 +99,18 @@ export class ProductsService {
         prices: { orderBy: { date: 'desc' }, take: MAX_PRICE_POINTS },
       },
     });
+  }
+
+  private remember(key: string, data: PaginatedProductsResult, now: number) {
+    for (const [oldKey, entry] of this.cache) {
+      if (now - entry.timestamp >= this.ttl) this.cache.delete(oldKey);
+    }
+    if (this.cache.size >= this.maxEntries) {
+      // Map keeps insertion order: drop the oldest entry
+      const [oldest] = this.cache.keys();
+      this.cache.delete(oldest);
+    }
+    this.cache.set(key, { data, timestamp: now });
   }
 
   invalidateCache() {

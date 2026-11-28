@@ -39,7 +39,7 @@ export class IngestionService {
     });
 
     this.productsService.invalidateCache();
-    const alertResult = await this.alertsService.checkAlerts(productId);
+    const alertResult = await this.alertsService.checkAlerts([productId]);
 
     this.logger.log(
       `Recorded price ${price} for product #${productId}. Alerts triggered: ${alertResult.triggeredCount}`,
@@ -89,11 +89,8 @@ export class IngestionService {
 
     this.productsService.invalidateCache();
 
-    let alertsTriggered = 0;
-    for (const productId of written.productIds) {
-      const check = await this.alertsService.checkAlerts(productId);
-      alertsTriggered += check.triggeredCount;
-    }
+    // One evaluation for the whole batch
+    const check = await this.alertsService.checkAlerts([...written.productIds]);
 
     this.logger.log(
       `Batch ingestion completed: ${items.length} items, ${written.productsCreated} products created.`,
@@ -103,7 +100,7 @@ export class IngestionService {
       processed: items.length,
       productsCreated: written.productsCreated,
       pricesRecorded: items.length,
-      alertsTriggered,
+      alertsTriggered: check.triggeredCount,
     };
   }
 }

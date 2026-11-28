@@ -109,6 +109,7 @@ cp backend/.env.example backend/.env           # macOS, Linux, Git Bash
 | `DATABASE_URL` | Oui | Connexion PostgreSQL. Option A : `postgresql://dealpulse:votre-mot-de-passe@localhost:5432/dealpulse?schema=public`. Option B : gardez la valeur de l'exemple. |
 | `PORT` | Non | Port de l'API (défaut `4000`). |
 | `CORS_ORIGIN` | Non | Origines autorisées, séparées par des virgules. |
+| `ALLOWED_HOSTS` | En production, conseillé | Noms d'hôte acceptés, sans port. Hors production : `localhost`, `127.0.0.1` et `[::1]`. |
 | `ADMIN_API_KEY` | En production | Clé des routes d'administration, 16 caractères minimum. |
 | `NODE_ENV` | Non | `development` (défaut), `production` ou `test`. |
 | `HOST` | Non | Adresse d'écoute. Défaut : `127.0.0.1` (cette machine seulement), `0.0.0.0` en production. |
@@ -129,7 +130,7 @@ C'est un mot de passe partagé entre l'API et les programmes d'administration (c
 | Situation | Effet sur les routes protégées |
 |---|---|
 | Clé définie | En-tête `x-api-key` obligatoire |
-| Clé absente, développement | Ouvertes |
+| Clé absente, développement | Refusées (401), sauf `ALLOW_OPEN_ADMIN=true` |
 | Clé absente, `NODE_ENV=production` | Démarrage refusé |
 
 Générez une clé aléatoire (43 caractères) :
@@ -257,6 +258,8 @@ Limite connue : l'adresse email d'une alerte n'est pas encore confirmée. Ajoute
 ---
 
 Les requêtes `POST` exigent `Content-Type: application/json` (envoyez `{}` pour `/alerts/check` sans paramètre). Les dates ingérées sont au format `AAAA-MM-JJ` ou ISO 8601 avec fuseau, ni futures ni antérieures à 2000. Un prix vaut au moins `0.01`.
+
+La liste des produits renvoie au plus 60 prix par produit (365 sur la fiche d'un produit) ; la tendance porte sur les prix renvoyés.
 
 ### Déclenchement des alertes
 

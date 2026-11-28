@@ -16,6 +16,7 @@ describe('validateEnvironment', () => {
     ['ADMIN_API_KEY', undefined],
     ['CORS_ORIGIN', undefined],
     ['CORS_ORIGIN', '*'],
+    ['ALLOW_OPEN_ADMIN', 'true'],
   ])('refuses production with %s = %s', (key, value) => {
     expect(() => validateEnvironment({ ...production, [key]: value })).toThrow(
       key,

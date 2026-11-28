@@ -5,3 +5,5 @@ export const MAX_PRICE = 1_000_000_000;
 export const MAX_INGEST_ITEMS = 500;
 export const MAX_ACTIVE_ALERTS_PER_EMAIL = 20;
 export const MAX_PRICE_POINTS = 365;
+/** Shorter history in lists: up to 100 products per page. */
+export const MAX_LIST_PRICE_POINTS = 60;

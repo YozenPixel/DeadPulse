@@ -26,7 +26,7 @@ export class AlertsController {
   @UseGuards(ApiKeyGuard)
   @Post('check')
   async triggerCheck(@Body() { productId }: CheckAlertsDto) {
-    return this.alertsService.checkAlerts(productId);
+    return this.alertsService.checkAlerts(productId ? [productId] : undefined);
   }
 
   @UseGuards(ApiKeyGuard)

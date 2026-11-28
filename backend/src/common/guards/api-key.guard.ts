@@ -9,17 +9,21 @@ import { Request } from 'express';
 
 /**
  * Protects administrative routes with the `x-api-key` header.
- * Without ADMIN_API_KEY, access is open in development and test only.
+ * Without ADMIN_API_KEY access is refused, unless ALLOW_OPEN_ADMIN=true
+ * outside production.
  */
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const expected = process.env.ADMIN_API_KEY;
     if (!expected) {
-      if (process.env.NODE_ENV === 'production') {
-        throw new UnauthorizedException('ADMIN_API_KEY is not configured');
+      if (
+        process.env.ALLOW_OPEN_ADMIN === 'true' &&
+        process.env.NODE_ENV !== 'production'
+      ) {
+        return true;
       }
-      return true;
+      throw new UnauthorizedException('ADMIN_API_KEY is not configured');
     }
 
     const request = context.switchToHttp().getRequest<Request>();
