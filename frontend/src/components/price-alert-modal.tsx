@@ -104,7 +104,7 @@ export function PriceAlertModal({ product, open, onClose }: PriceAlertModalProps
       {status === 'success' ? (
         <div className="px-6 py-8 text-center">
           <Bell className="mx-auto mb-3 h-8 w-8 text-blue-600" aria-hidden="true" />
-          <p className="text-sm font-medium text-zinc-900 dark:text-white">Alert saved</p>
+          <p className="text-sm font-medium text-zinc-900 dark:text-white">Almost there</p>
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{message}</p>
           <Button className="mt-6" onClick={onClose}>
             Done

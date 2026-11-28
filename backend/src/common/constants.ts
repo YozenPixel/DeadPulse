@@ -4,6 +4,10 @@ export const MIN_PRICE = 0.01;
 export const MAX_PRICE = 1_000_000_000;
 export const MAX_INGEST_ITEMS = 500;
 export const MAX_ACTIVE_ALERTS_PER_EMAIL = 20;
+/** Unconfirmed alerts and their confirmation links expire after this delay. */
+export const PENDING_ALERT_TTL_MS = 48 * 60 * 60 * 1000;
+/** Caps the confirmation e-mails one mailbox can receive. */
+export const MAX_CONFIRMATIONS_PER_HOUR = 3;
 export const MAX_PRICE_POINTS = 365;
 /** Shorter history in lists: up to 100 products per page. */
 export const MAX_LIST_PRICE_POINTS = 60;

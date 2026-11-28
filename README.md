@@ -110,6 +110,8 @@ cp backend/.env.example backend/.env           # macOS, Linux, Git Bash
 | `PORT` | Non | Port de l'API (défaut `4000`). |
 | `CORS_ORIGIN` | Non | Origines autorisées, séparées par des virgules. |
 | `ALLOWED_HOSTS` | En production, conseillé | Noms d'hôte acceptés, sans port. Hors production : `localhost`, `127.0.0.1` et `[::1]`. |
+| `ALERT_TOKEN_SECRET` | En production | Signe les liens de confirmation et de désabonnement (32 caractères minimum, même commande de génération que la clé admin). Sans valeur, les liens cessent de fonctionner au redémarrage. |
+| `FRONTEND_URL` | En production | Adresse du frontend placée dans ces liens (défaut `http://localhost:3000`). |
 | `ADMIN_API_KEY` | En production | Clé des routes d'administration, 16 caractères minimum. |
 | `NODE_ENV` | Non | `development` (défaut), `production` ou `test`. |
 | `HOST` | Non | Adresse d'écoute. Défaut : `127.0.0.1` (cette machine seulement), `0.0.0.0` en production. |
@@ -220,7 +222,7 @@ En production, l'API refuse de démarrer sans `ADMIN_API_KEY` ni liste précise 
 
 Protections de l'API : validation stricte des entrées, 100 requêtes par minute, par route et par client (5 pour la création d'alertes), 500 produits au maximum par ingestion, 20 alertes actives par adresse email, emails masqués dans les journaux.
 
-Limite connue : l'adresse email d'une alerte n'est pas encore confirmée. Ajoutez une confirmation avant d'envoyer de vrais emails.
+Limite connue : sans CAPTCHA, un robot peut encore demander des confirmations pour de nombreuses adresses différentes.
 
 ### Dépannage
 
@@ -252,6 +254,8 @@ Limite connue : l'adresse email d'une alerte n'est pas encore confirmée. Ajoute
 |---|---|---|---|
 | `POST` | `/alerts` | Enregistre une nouvelle alerte de prix | Corps JSON : `{ email, productId, targetPrice? }` |
 | `GET` | `/alerts` | Liste les alertes enregistrées | Optionnel : `?email=...` |
+| `POST` | `/alerts/confirm` | Active une alerte (lien reçu par email) | Corps JSON : `{ token }` |
+| `POST` | `/alerts/unsubscribe` | Supprime toutes les alertes de l'adresse | Corps JSON : `{ token }` |
 | `POST` | `/alerts/check` | Déclenche l'évaluation des alertes actives | Optionnel : `{ productId?: number }` |
 | `GET` | `/alerts/history` | Consulte l'historique des notifications envoyées | Optionnel : `?email=...` |
 
@@ -262,6 +266,10 @@ Les requêtes `POST` exigent `Content-Type: application/json` (envoyez `{}` pour
 La liste des produits renvoie au plus 60 prix par produit (365 sur la fiche d'un produit) ; la tendance porte sur les prix renvoyés.
 
 ### Déclenchement des alertes
+
+Une alerte n'est active qu'après **confirmation** : le lien reçu expire après 48 h et une adresse reçoit au plus 3 demandes de confirmation par heure. Chaque email contient un lien de désabonnement qui supprime toutes les alertes de l'adresse. Les alias (`+suffixe`, points Gmail) partagent les mêmes quotas, et une adresse reçoit au plus un email par produit toutes les 24 h. Une alerte générale n'a pas de prix cible.
+
+L'envoi étant simulé, les liens sont affichés dans la console de l'API hors production. En production, **aucune alerte ne peut être confirmée tant qu'un service d'envoi n'est pas branché** dans `MailerService`.
 
 | Type d'alerte | Notification quand |
 |---|---|

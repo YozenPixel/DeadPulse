@@ -43,8 +43,13 @@ model PriceAlert {
   lastNotifiedAt DateTime?
   isActive       Boolean           @default(true)
   notifications  NotificationLog[]
+  /// Canonical address, used for per-mailbox quotas
+  emailKey       String            @default("")
+  /// Set when the owner of the address clicked the confirmation link
+  confirmedAt    DateTime?
 
   @@index([email])
+  @@index([emailKey])
   @@index([productId])
   @@index([createdAt])
 }

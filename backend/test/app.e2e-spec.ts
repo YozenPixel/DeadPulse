@@ -20,6 +20,9 @@ const prisma = {
     findMany: jest.fn(),
     count: jest.fn(),
     create: jest.fn(),
+    deleteMany: jest.fn(),
+    findUnique: jest.fn(),
+    update: jest.fn(),
   },
 };
 
@@ -54,7 +57,10 @@ describe('API security (e2e)', () => {
     prisma.product.findUnique.mockResolvedValue({ name: 'Real name' });
     prisma.priceAlert.findFirst.mockResolvedValue(null);
     prisma.priceAlert.count.mockResolvedValue(0);
-    prisma.priceAlert.create.mockResolvedValue({ id: 1 });
+    prisma.priceAlert.create.mockResolvedValue({
+      id: 1,
+      email: 'victim@example.com',
+    });
   });
 
   it('sends hardening headers', async () => {
@@ -158,12 +164,24 @@ describe('API security (e2e)', () => {
     }
   });
 
+  it('refuses forged confirmation and unsubscribe links', async () => {
+    for (const action of ['confirm', 'unsubscribe']) {
+      await http()
+        .post(`/alerts/${action}`)
+        .send({ token: `${action}.1.0.forged-signature` })
+        .expect(400);
+      await http().post(`/alerts/${action}`).send({}).expect(400);
+    }
+    expect(prisma.priceAlert.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.priceAlert.update).not.toHaveBeenCalled();
+  });
+
   // Alert creation is limited to 5 requests per minute: keep this test last
   it('hardens public alert creation', async () => {
     const created = await http().post('/alerts').send(alert).expect(201);
     expect(created.body).toEqual({
       ok: true,
-      message: 'Price alert registered successfully.',
+      message: 'Check your inbox to confirm your alert.',
     });
     expect(prisma.priceAlert.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -173,7 +191,10 @@ describe('API security (e2e)', () => {
     });
 
     prisma.priceAlert.create.mockClear();
-    prisma.priceAlert.findFirst.mockResolvedValueOnce({ id: 1 });
+    prisma.priceAlert.findFirst.mockResolvedValueOnce({
+      id: 1,
+      confirmedAt: new Date(),
+    });
     const duplicate = await http().post('/alerts').send(alert).expect(201);
     prisma.priceAlert.count.mockResolvedValueOnce(20);
     const overQuota = await http().post('/alerts').send(alert).expect(201);

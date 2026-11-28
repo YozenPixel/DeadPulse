@@ -9,6 +9,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import HomePage from '@/pages/Home';
 import DashboardPage from '@/pages/Dashboard';
 import NotFoundPage from '@/pages/NotFound';
+import AlertActionPage from '@/pages/AlertAction';
 
 export default function App() {
   return (
@@ -24,6 +25,14 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route
+                path="/alerts/confirm"
+                element={<AlertActionPage action="confirm" />}
+              />
+              <Route
+                path="/alerts/unsubscribe"
+                element={<AlertActionPage action="unsubscribe" />}
+              />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </main>

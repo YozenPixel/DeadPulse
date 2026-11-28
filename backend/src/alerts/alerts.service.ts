@@ -1,9 +1,20 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
 import { maskEmail } from '../common/utils/sanitize';
-import { MAX_ACTIVE_ALERTS_PER_EMAIL } from '../common/constants';
+import {
+  MAX_ACTIVE_ALERTS_PER_EMAIL,
+  MAX_CONFIRMATIONS_PER_HOUR,
+  PENDING_ALERT_TTL_MS,
+} from '../common/constants';
+import { emailKey } from '../common/utils/email-key';
+import { AlertTokenService } from './alert-token.service';
 
 export interface AlertCheckResult {
   totalEvaluated: number;
@@ -49,11 +60,12 @@ export class AlertsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: MailerService,
+    private readonly tokens: AlertTokenService,
   ) {}
 
   /**
-   * Public endpoint: the answer is identical whether the alert is new, already
-   * registered or over the per-address quota, so it reveals nothing about an
+   * Public endpoint. The alert stays pending until the owner of the address
+   * confirms it. The answer is always the same, so it reveals nothing about an
    * e-mail address.
    */
   async create(createAlertDto: CreateAlertDto) {
@@ -62,10 +74,12 @@ export class AlertsService {
       createAlertDto.productId === 'general'
         ? null
         : Number(createAlertDto.productId);
-    const targetPrice = createAlertDto.targetPrice ?? null;
+    // A general alert has no target: it would only create duplicates
+    const targetPrice =
+      productId === null ? null : (createAlertDto.targetPrice ?? null);
     const response = {
       ok: true,
-      message: 'Price alert registered successfully.',
+      message: 'Check your inbox to confirm your alert.',
     };
 
     // Never trust a client-supplied name: it ends up in outgoing e-mails
@@ -81,35 +95,133 @@ export class AlertsService {
       productName = product.name;
     }
 
-    // The advisory lock serialises requests for one address, so concurrent
-    // calls cannot pass the duplicate and quota checks together
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
-
-      const duplicate = await tx.priceAlert.findFirst({
-        where: { email, productId, targetPrice, isActive: true },
-        select: { id: true },
-      });
-      if (duplicate) return;
-
-      const activeAlerts = await tx.priceAlert.count({
-        where: { email, isActive: true },
-      });
-      if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
-        this.logger.warn(`Alert quota reached for ${maskEmail(email)}`);
-        return;
-      }
-
-      const alert = await tx.priceAlert.create({
-        data: { email, productId, productName, targetPrice, isActive: true },
-      });
-
-      this.logger.log(
-        `Created price alert #${alert.id} for ${maskEmail(email)} on product ${productId ?? 'general'}`,
-      );
+    const pending = await this.registerPending({
+      email,
+      emailKey: emailKey(email),
+      productId,
+      productName,
+      targetPrice,
     });
 
+    if (pending) {
+      await this.mailer.sendConfirmationEmail({
+        email: pending.email,
+        productName,
+        confirmUrl: this.tokens.link(pending.id, 'confirm'),
+        unsubscribeUrl: this.tokens.link(pending.id, 'unsubscribe'),
+      });
+    }
+
     return response;
+  }
+
+  /** The alert awaiting confirmation, or `null` when nothing must be sent. */
+  private registerPending(data: {
+    email: string;
+    emailKey: string;
+    productId: number | null;
+    productName: string;
+    targetPrice: number | null;
+  }) {
+    const { emailKey: key, productId, targetPrice } = data;
+
+    // The advisory lock serialises requests for one mailbox, so concurrent
+    // calls cannot pass the duplicate and quota checks together
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+      const now = Date.now();
+      const hourAgo = new Date(now - 60 * 60 * 1000);
+
+      await tx.priceAlert.deleteMany({
+        where: {
+          emailKey: key,
+          confirmedAt: null,
+          createdAt: { lt: new Date(now - PENDING_ALERT_TTL_MS) },
+        },
+      });
+
+      const existing = await tx.priceAlert.findFirst({
+        where: { emailKey: key, productId, targetPrice },
+      });
+      // Already confirmed, or a link was sent moments ago
+      if (existing && (existing.confirmedAt || existing.createdAt > hourAgo)) {
+        return null;
+      }
+
+      const recent = await tx.priceAlert.count({
+        where: {
+          emailKey: key,
+          confirmedAt: null,
+          createdAt: { gt: hourAgo },
+        },
+      });
+      const confirmed = await tx.priceAlert.count({
+        where: { emailKey: key, confirmedAt: { not: null } },
+      });
+      if (
+        recent >= MAX_CONFIRMATIONS_PER_HOUR ||
+        confirmed >= MAX_ACTIVE_ALERTS_PER_EMAIL
+      ) {
+        this.logger.warn(`Alert limit reached for ${maskEmail(data.email)}`);
+        return null;
+      }
+
+      // An old unanswered request gets a fresh link
+      if (existing) {
+        return tx.priceAlert.update({
+          where: { id: existing.id },
+          data: { createdAt: new Date(now) },
+        });
+      }
+      return tx.priceAlert.create({ data: { ...data, isActive: true } });
+    });
+  }
+
+  async confirm(token: string) {
+    const id = this.tokens.verify(token, 'confirm');
+    const invalid = new BadRequestException('Invalid or expired link');
+    if (id === null) throw invalid;
+
+    await this.prisma.$transaction(async (tx) => {
+      const alert = await tx.priceAlert.findUnique({ where: { id } });
+      if (!alert) throw invalid;
+      if (alert.confirmedAt) return;
+
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${alert.emailKey}))`;
+      const confirmed = await tx.priceAlert.count({
+        where: { emailKey: alert.emailKey, confirmedAt: { not: null } },
+      });
+      if (confirmed >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
+        throw new BadRequestException('Alert limit reached');
+      }
+      await tx.priceAlert.update({
+        where: { id },
+        data: { confirmedAt: new Date() },
+      });
+    });
+
+    return { ok: true, message: 'Your alert is now active.' };
+  }
+
+  /** Removes every alert of the mailbox, with its notification history. */
+  async unsubscribe(token: string) {
+    const id = this.tokens.verify(token, 'unsubscribe');
+    if (id === null) throw new BadRequestException('Invalid link');
+
+    const alert = await this.prisma.priceAlert.findUnique({ where: { id } });
+    if (alert) {
+      const mailbox = { emailKey: alert.emailKey };
+      const addresses = await this.prisma.priceAlert.findMany({
+        where: mailbox,
+        select: { email: true },
+      });
+      await this.prisma.notificationLog.deleteMany({
+        where: { email: { in: addresses.map((a) => a.email) } },
+      });
+      await this.prisma.priceAlert.deleteMany({ where: mailbox });
+    }
+
+    return { ok: true, message: 'You will receive no further alerts.' };
   }
 
   async findAll(email?: string) {
@@ -159,6 +271,7 @@ export class AlertsService {
       const alerts = await this.prisma.priceAlert.findMany({
         where: {
           isActive: true,
+          confirmedAt: { not: null },
           id: { gt: cursor },
           AND: [
             {
@@ -182,7 +295,8 @@ export class AlertsService {
       for (const alert of alerts) {
         if (alert.lastNotifiedAt && alert.lastNotifiedAt > cutoff) continue;
 
-        const since = alert.lastNotifiedAt ?? alert.createdAt;
+        const since =
+          alert.lastNotifiedAt ?? alert.confirmedAt ?? alert.createdAt;
         let match: PriceMatch | null | undefined;
         if (alert.productId === null) {
           drops ??= await this.findLatestDrops(productIds);
@@ -215,6 +329,20 @@ export class AlertsService {
     match: PriceMatch,
     result: AlertCheckResult,
   ) {
+    // One e-mail per mailbox and subject per period, whatever the alert count
+    const alreadyTold = await this.prisma.priceAlert.findFirst({
+      where: {
+        emailKey: alert.emailKey,
+        productId: alert.productId,
+        id: { not: alert.id },
+        lastNotifiedAt: {
+          gt: new Date(Date.now() - NOTIFICATION_COOLDOWN_MS),
+        },
+      },
+      select: { id: true },
+    });
+    if (alreadyTold) return;
+
     // Claim first: only the caller that moves lastNotifiedAt may send
     const claim = await this.prisma.priceAlert.updateMany({
       where: { id: alert.id, lastNotifiedAt: alert.lastNotifiedAt },
@@ -242,6 +370,7 @@ export class AlertsService {
       productName,
       currentPrice: match.price,
       targetPrice,
+      unsubscribeUrl: this.tokens.link(alert.id, 'unsubscribe'),
     });
 
     if (!dispatch.success) {

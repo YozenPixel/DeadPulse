@@ -1,5 +1,6 @@
 import { AlertsService } from './alerts.service';
 import { MailerService } from './mailer.service';
+import { AlertTokenService } from './alert-token.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const HOUR = 60 * 60 * 1000;
@@ -16,15 +17,23 @@ function createMocks() {
         count: jest.fn().mockResolvedValue(0),
         findMany: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn(),
+        findUnique: jest.fn(),
+        deleteMany: jest.fn(),
       },
       priceHistory: { findMany: jest.fn() },
       product: {
         findMany: jest.fn(),
         findUnique: jest.fn().mockResolvedValue({ name: 'iPhone 15' }),
       },
-      notificationLog: { create: jest.fn(), findMany: jest.fn() },
+      notificationLog: {
+        create: jest.fn(),
+        findMany: jest.fn(),
+        deleteMany: jest.fn(),
+      },
     },
     mailer: {
+      sendConfirmationEmail: jest.fn(),
       sendPriceAlertEmail: jest.fn().mockResolvedValue({
         success: true,
         messageId: 'msg-test-123',
@@ -48,6 +57,8 @@ const baseAlert = {
   targetPrice: null as number | null,
   createdAt: ago(48),
   lastNotifiedAt: null as Date | null,
+  confirmedAt: ago(48) as Date | null,
+  emailKey: 'buyer@example.com',
   isActive: true,
 };
 
@@ -58,6 +69,7 @@ const prices = (latest: number, previous: number, latestAge = 1) => [
 
 describe('AlertsService', () => {
   let service: AlertsService;
+  const tokens = new AlertTokenService();
   let mocks: ReturnType<typeof createMocks>;
 
   beforeEach(() => {
@@ -65,6 +77,7 @@ describe('AlertsService', () => {
     service = new AlertsService(
       mocks.prisma as unknown as PrismaService,
       mocks.mailer as unknown as MailerService,
+      tokens,
     );
   });
 
@@ -109,6 +122,9 @@ describe('AlertsService', () => {
         productName: 'MacBook Pro',
         currentPrice: 1850,
         targetPrice: 1900,
+        unsubscribeUrl: expect.stringContaining(
+          '/alerts/unsubscribe?token=',
+        ) as unknown,
       });
       expect(mocks.prisma.notificationLog.create).toHaveBeenCalledTimes(1);
       expect(mocks.prisma.priceAlert.updateMany).toHaveBeenCalledTimes(1);
@@ -152,6 +168,80 @@ describe('AlertsService', () => {
     it('ignores a drop older than the last notification', async () => {
       givenAlert({ lastNotifiedAt: ago(30) });
       mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(90, 100, 40));
+
+      expect((await service.checkAlerts()).triggeredCount).toBe(0);
+    });
+  });
+
+  describe('confirmation and unsubscription', () => {
+    const request = {
+      email: 'user@example.com',
+      productId: 'general',
+      targetPrice: 5,
+    };
+
+    it('stores a pending alert and e-mails a confirmation link', async () => {
+      mocks.prisma.priceAlert.create.mockResolvedValue({
+        id: 3,
+        email: request.email,
+      });
+
+      await service.create(request);
+
+      expect(mocks.prisma.priceAlert.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          emailKey: 'user@example.com',
+          targetPrice: null,
+        }) as unknown,
+      });
+      expect(mocks.mailer.sendConfirmationEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing past the hourly limit', async () => {
+      mocks.prisma.priceAlert.count.mockResolvedValue(3);
+
+      await service.create(request);
+
+      expect(mocks.prisma.priceAlert.create).not.toHaveBeenCalled();
+      expect(mocks.mailer.sendConfirmationEmail).not.toHaveBeenCalled();
+    });
+
+    it('activates an alert with a valid token', async () => {
+      mocks.prisma.priceAlert.findUnique.mockResolvedValue({
+        ...baseAlert,
+        confirmedAt: null,
+      });
+
+      await service.confirm(tokens.sign(10, 'confirm'));
+
+      expect(mocks.prisma.priceAlert.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a forged token', async () => {
+      await expect(service.confirm('confirm.10.0.forged')).rejects.toThrow(
+        'Invalid or expired link',
+      );
+      await expect(service.unsubscribe('unsubscribe.10.0.x')).rejects.toThrow(
+        'Invalid link',
+      );
+      expect(mocks.prisma.priceAlert.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('removes every alert of the mailbox', async () => {
+      mocks.prisma.priceAlert.findUnique.mockResolvedValue(baseAlert);
+      mocks.prisma.priceAlert.findMany.mockResolvedValue([baseAlert]);
+
+      await service.unsubscribe(tokens.sign(10, 'unsubscribe'));
+
+      expect(mocks.prisma.priceAlert.deleteMany).toHaveBeenCalledWith({
+        where: { emailKey: 'buyer@example.com' },
+      });
+    });
+
+    it('does not repeat an e-mail to the same mailbox', async () => {
+      givenAlert({ targetPrice: 1900 });
+      mocks.prisma.priceHistory.findMany.mockResolvedValue(prices(1850, 2000));
+      mocks.prisma.priceAlert.findFirst.mockResolvedValue({ id: 11 });
 
       expect((await service.checkAlerts()).triggeredCount).toBe(0);
     });

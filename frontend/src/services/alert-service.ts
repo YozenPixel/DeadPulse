@@ -30,6 +30,24 @@ export async function createPriceAlert(
   return (await response.json()) as CreateAlertResponse;
 }
 
+/** Confirms an alert or unsubscribes, using the token received by e-mail. */
+export async function sendAlertAction(
+  action: 'confirm' | 'unsubscribe',
+  token: string,
+): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/alerts/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Request failed (${response.status})`);
+  }
+
+  return (await response.json()) as { message: string };
+}
+
 export async function fetchAlertHistory(email?: string) {
   try {
     const url = email
