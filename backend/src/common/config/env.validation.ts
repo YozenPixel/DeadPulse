@@ -44,6 +44,21 @@ export class EnvironmentVariables {
   HOST?: string;
 }
 
+/** Rules that make production fail closed instead of starting unprotected. */
+function productionErrors(env: EnvironmentVariables): string[] {
+  if (env.NODE_ENV !== Environment.Production) return [];
+  const errors: string[] = [];
+  if (!env.ADMIN_API_KEY) {
+    errors.push('  - ADMIN_API_KEY: required in production');
+  }
+  if (!env.CORS_ORIGIN || env.CORS_ORIGIN.includes('*')) {
+    errors.push(
+      '  - CORS_ORIGIN: list the exact frontend origins in production',
+    );
+  }
+  return errors;
+}
+
 export function validateEnvironment(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
@@ -55,16 +70,15 @@ export function validateEnvironment(
     skipMissingProperties: false,
   });
 
-  if (errors.length > 0) {
-    const formattedErrors = errors
-      .map((err) => {
-        const constraints = Object.values(err.constraints || {}).join(', ');
-        return `  - ${err.property}: ${constraints} (check the value of ${err.property})`;
-      })
-      .join('\n');
+  const messages = errors.map((err) => {
+    const constraints = Object.values(err.constraints || {}).join(', ');
+    return `  - ${err.property}: ${constraints} (check the value of ${err.property})`;
+  });
+  messages.push(...productionErrors(validatedConfig));
 
+  if (messages.length > 0) {
     throw new Error(
-      `\n❌ Configuration validation failed on startup:\n${formattedErrors}\nPlease check your .env file.\n`,
+      `\n❌ Configuration validation failed on startup:\n${messages.join('\n')}\nPlease check your .env file.\n`,
     );
   }
 
