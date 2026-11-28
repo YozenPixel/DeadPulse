@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { stripControlChars } from '../common/utils/sanitize';
+import { maskEmail, stripControlChars } from '../common/utils/sanitize';
 
 export interface SendAlertEmailParams {
   email: string;
@@ -44,13 +44,13 @@ export class MailerService {
       `-- L'équipe DealPulse`,
     ].join('\n');
 
-    // Structured notification log for dev / prod transport
+    // Structured notification log for dev; no address or body in the logs
     this.logger.log({
       type: 'NOTIFICATION_DISPATCH',
       messageId,
-      recipient: params.email,
+      recipient: maskEmail(params.email),
       subject,
-      contentPreview: messageContent.substring(0, 120),
+      contentLength: messageContent.length,
     });
 
     return Promise.resolve({

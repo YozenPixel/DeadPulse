@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { redactUrl } from '../utils/sanitize';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -53,10 +54,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error = 'Bad Request';
     }
 
+    const safeUrl = redactUrl(request.url);
+
     const errorPayload = {
       statusCode: status,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: safeUrl,
       method: request.method,
       message,
       error,
@@ -67,12 +70,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const detail =
         exception instanceof Error ? exception.message : String(message);
       this.logger.error(
-        `[${request.method}] ${request.url} - Status ${status} - Error: ${detail}`,
+        `[${request.method}] ${safeUrl} - Status ${status} - Error: ${detail}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {
       this.logger.warn(
-        `[${request.method}] ${request.url} - Status ${status} - Message: ${JSON.stringify(message)}`,
+        `[${request.method}] ${safeUrl} - Status ${status} - Message: ${JSON.stringify(message)}`,
       );
     }
 

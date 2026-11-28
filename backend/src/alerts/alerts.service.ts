@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
+import { maskEmail } from '../common/utils/sanitize';
 import { MAX_ACTIVE_ALERTS_PER_EMAIL } from '../common/constants';
 
 export interface AlertCheckResult {
@@ -77,7 +78,7 @@ export class AlertsService {
       where: { email, isActive: true },
     });
     if (activeAlerts >= MAX_ACTIVE_ALERTS_PER_EMAIL) {
-      this.logger.warn(`Alert quota reached for ${email}`);
+      this.logger.warn(`Alert quota reached for ${maskEmail(email)}`);
       return response;
     }
 
@@ -86,7 +87,7 @@ export class AlertsService {
     });
 
     this.logger.log(
-      `Created price alert #${alert.id} for ${email} on product ${productId ?? 'general'}`,
+      `Created price alert #${alert.id} for ${maskEmail(email)} on product ${productId ?? 'general'}`,
     );
 
     return response;
