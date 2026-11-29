@@ -10,9 +10,10 @@ import {
   Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import type { CreateAlertPayload } from '@dealpulse/contracts';
 import { MAX_PRICE, MIN_PRICE } from '../../common/constants';
 
-export class CreateAlertDto {
+export class CreateAlertDto implements CreateAlertPayload {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )

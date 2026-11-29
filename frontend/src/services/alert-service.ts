@@ -1,22 +1,14 @@
-import type { Product } from '@/lib/mock-data';
+import type {
+  AlertResponse,
+  CreateAlertPayload,
+  Product,
+} from '@dealpulse/contracts';
 import { API_BASE_URL } from '@/lib/api-config';
-
-export interface CreateAlertPayload {
-  email: string;
-  productId: string;
-  productName: string;
-  targetPrice?: number;
-}
-
-export interface CreateAlertResponse {
-  ok: boolean;
-  message: string;
-}
 
 /** Rejects when the server did not record the alert. */
 export async function createPriceAlert(
   payload: CreateAlertPayload,
-): Promise<CreateAlertResponse> {
+): Promise<AlertResponse> {
   const response = await fetch(`${API_BASE_URL}/alerts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -27,14 +19,14 @@ export async function createPriceAlert(
     throw new Error(`Alert request failed (${response.status})`);
   }
 
-  return (await response.json()) as CreateAlertResponse;
+  return (await response.json()) as AlertResponse;
 }
 
 /** Confirms an alert or unsubscribes, using the token received by e-mail. */
 export async function sendAlertAction(
   action: 'confirm' | 'unsubscribe',
   token: string,
-): Promise<{ message: string }> {
+): Promise<AlertResponse> {
   const response = await fetch(`${API_BASE_URL}/alerts/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -45,7 +37,7 @@ export async function sendAlertAction(
     throw new Error(`Request failed (${response.status})`);
   }
 
-  return (await response.json()) as { message: string };
+  return (await response.json()) as AlertResponse;
 }
 
 export type AlertProduct = Pick<Product, 'id' | 'name' | 'price'>;

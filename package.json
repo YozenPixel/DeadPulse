@@ -2,6 +2,7 @@
   "name": "dealpulse-monorepo",
   "private": true,
   "workspaces": [
+    "shared",
     "frontend",
     "backend",
     "crawler-service"

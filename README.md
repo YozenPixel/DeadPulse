@@ -45,6 +45,7 @@ DealPulse agrège les historiques de prix, calcule les tendances de marché et n
 | [`frontend/`](frontend) | Application web SPA (React 19, Vite, Tailwind CSS v4, TanStack Query, Vitest). |
 | [`backend/`](backend) | API REST complète (NestJS 11, Prisma 7, Throttler, Helmet, Jest). |
 | [`crawler-service/`](crawler-service) | Service de scraping automatisé (Playwright) connecté à l'API d'ingestion. |
+| [`shared/`](shared) | Types du contrat HTTP, partagés par l'API et le frontend (`@dealpulse/contracts`). |
 | [`infrastructure/`](infrastructure) | Configuration Docker Compose pour PostgreSQL 16 avec healthcheck et persistance. |
 
 ---

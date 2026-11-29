@@ -1,16 +1,4 @@
-export interface PricePoint {
-  date: string;
-  price: number;
-}
-
-export interface Product {
-  id: string;
-  name: string;
-  category: string;
-  price: number;
-  trend: number;
-  priceHistory: PricePoint[];
-}
+import type { Product } from '@dealpulse/contracts';
 
 export const mockProducts: Product[] = [
   {

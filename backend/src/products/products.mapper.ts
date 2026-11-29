@@ -1,15 +1,7 @@
+import type { Product as ProductContract } from '@dealpulse/contracts';
 import { PriceHistory, Product } from '@prisma/client';
 
 export type ProductWithPrices = Product & { prices: PriceHistory[] };
-
-export interface ProductResponseDto {
-  id: string;
-  name: string;
-  category: string;
-  price: number;
-  trend: number;
-  priceHistory: { date: string; price: number }[];
-}
 
 function categoryFromSku(sku: string): string {
   const segment = sku.split('-')[0]?.trim();
@@ -17,9 +9,7 @@ function categoryFromSku(sku: string): string {
   return segment.charAt(0).toUpperCase() + segment.slice(1).toLowerCase();
 }
 
-export function mapProductToDto(
-  product: ProductWithPrices,
-): ProductResponseDto {
+export function mapProductToDto(product: ProductWithPrices): ProductContract {
   const sorted = [...product.prices].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
   );

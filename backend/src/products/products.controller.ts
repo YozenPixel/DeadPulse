@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { ProductListResponse } from '@dealpulse/contracts';
 import { ProductsService } from './products.service';
 import { IngestionService } from './ingestion.service';
 import { IngestItemDto } from './dto/ingest-item.dto';
@@ -28,7 +29,9 @@ export class ProductsController {
   ) {}
 
   @Get()
-  async findAll(@Query() query: FindProductsQuery) {
+  async findAll(
+    @Query() query: FindProductsQuery,
+  ): Promise<ProductListResponse> {
     const result = await this.productsService.findAll(query);
 
     return {

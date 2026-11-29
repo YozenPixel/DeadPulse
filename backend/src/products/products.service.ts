@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Pagination } from '@dealpulse/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { MAX_LIST_PRICE_POINTS, MAX_PRICE_POINTS } from '../common/constants';
 import type { Prisma } from '@prisma/client';
@@ -7,12 +8,7 @@ import type { FindProductsQuery } from './dto/find-products.query';
 
 export interface PaginatedProductsResult {
   data: ProductWithPrices[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
+  pagination: Pagination;
 }
 
 @Injectable()

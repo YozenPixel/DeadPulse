@@ -1,4 +1,4 @@
-import type { PricePoint } from '@/lib/mock-data';
+import type { PricePoint } from '@dealpulse/contracts';
 import { formatTrend, trendLabel } from '@/lib/format';
 
 interface SparklineChartProps {

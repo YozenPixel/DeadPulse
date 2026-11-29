@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { AlertResponse } from '@dealpulse/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { MailerService } from './mailer.service';
@@ -71,7 +72,7 @@ export class AlertsService {
    * confirms it. The answer is always the same, so it reveals nothing about an
    * e-mail address.
    */
-  async create(createAlertDto: CreateAlertDto) {
+  async create(createAlertDto: CreateAlertDto): Promise<AlertResponse> {
     const { email } = createAlertDto;
     const productId =
       createAlertDto.productId === 'general'
@@ -180,7 +181,7 @@ export class AlertsService {
     });
   }
 
-  async confirm(token: string) {
+  async confirm(token: string): Promise<AlertResponse> {
     const id = this.tokens.verify(token, 'confirm');
     const invalid = new BadRequestException('Invalid or expired link');
     if (id === null) throw invalid;
@@ -207,7 +208,7 @@ export class AlertsService {
   }
 
   /** Removes every alert of the mailbox, with its notification history. */
-  async unsubscribe(token: string) {
+  async unsubscribe(token: string): Promise<AlertResponse> {
     const id = this.tokens.verify(token, 'unsubscribe');
     if (id === null) throw new BadRequestException('Invalid link');
 

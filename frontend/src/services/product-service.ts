@@ -1,4 +1,8 @@
-import type { Product } from '@/lib/mock-data';
+import type {
+  Pagination,
+  Product,
+  ProductListResponse,
+} from '@dealpulse/contracts';
 import { mockProducts } from '@/lib/mock-data';
 import { API_BASE_URL } from '@/lib/api-config';
 
@@ -19,12 +23,7 @@ export interface FetchProductsParams {
 export interface ProductsResult {
   products: Product[];
   source: 'api' | 'mock';
-  pagination?: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
+  pagination?: Pagination;
 }
 
 export async function fetchProducts(
@@ -43,15 +42,7 @@ export async function fetchProducts(
       throw new ProductFetchError(`Failed to fetch products (${response.status})`);
     }
 
-    const data = (await response.json()) as {
-      products: Product[];
-      pagination?: {
-        total: number;
-        page: number;
-        limit: number;
-        totalPages: number;
-      };
-    };
+    const data = (await response.json()) as ProductListResponse;
 
     if (!Array.isArray(data.products)) {
       throw new ProductFetchError('Invalid products response');
