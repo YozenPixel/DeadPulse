@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AlertsService } from '../alerts/alerts.service';
+import { AlertEvaluationService } from '../alerts/alert-evaluation.service';
 import { ProductsService } from './products.service';
 import { IngestItemDto } from './dto/ingest-item.dto';
 import { categoryFromSku } from './category';
@@ -21,7 +21,7 @@ export class IngestionService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly alertsService: AlertsService,
+    private readonly alerts: AlertEvaluationService,
     private readonly productsService: ProductsService,
   ) {}
 
@@ -69,7 +69,7 @@ export class IngestionService {
    */
   private async evaluateAlerts(productIds: number[]) {
     try {
-      const check = await this.alertsService.checkAlerts(productIds);
+      const check = await this.alerts.checkAlerts(productIds);
       return {
         alertsTriggered: check.triggeredCount,
         alertsEvaluated: true,

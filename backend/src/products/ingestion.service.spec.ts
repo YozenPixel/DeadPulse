@@ -1,6 +1,6 @@
 import { IngestionService } from './ingestion.service';
 import { ProductsService } from './products.service';
-import { AlertsService } from '../alerts/alerts.service';
+import { AlertEvaluationService } from '../alerts/alert-evaluation.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 describe('IngestionService', () => {
@@ -18,7 +18,7 @@ describe('IngestionService', () => {
       prisma as unknown as PrismaService,
       {
         checkAlerts: jest.fn().mockRejectedValue(new Error('database gone')),
-      } as unknown as AlertsService,
+      } as unknown as AlertEvaluationService,
       { invalidateCache: jest.fn() } as unknown as ProductsService,
     );
 

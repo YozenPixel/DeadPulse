@@ -8,7 +8,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { AlertsService } from './alerts.service';
+import { AlertSubscriptionService } from './alert-subscription.service';
+import { AlertEvaluationService } from './alert-evaluation.service';
+import { AlertHistoryService } from './alert-history.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { CheckAlertsDto } from './dto/check-alerts.dto';
 import { EmailQuery } from './dto/email.query';
@@ -17,12 +19,16 @@ import { ApiKeyGuard } from '../common/guards/api-key.guard';
 
 @Controller('alerts')
 export class AlertsController {
-  constructor(private readonly alertsService: AlertsService) {}
+  constructor(
+    private readonly subscriptions: AlertSubscriptionService,
+    private readonly evaluation: AlertEvaluationService,
+    private readonly history: AlertHistoryService,
+  ) {}
 
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post()
   async create(@Body() createAlertDto: CreateAlertDto) {
-    return this.alertsService.create(createAlertDto);
+    return this.subscriptions.create(createAlertDto);
   }
 
   // The signed token is the proof of ownership: no API key
@@ -30,32 +36,32 @@ export class AlertsController {
   @HttpCode(200)
   @Post('confirm')
   async confirm(@Body() { token }: TokenDto) {
-    return this.alertsService.confirm(token);
+    return this.subscriptions.confirm(token);
   }
 
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(200)
   @Post('unsubscribe')
   async unsubscribe(@Body() { token }: TokenDto) {
-    return this.alertsService.unsubscribe(token);
+    return this.subscriptions.unsubscribe(token);
   }
 
   @UseGuards(ApiKeyGuard)
   @Get()
   async findAll(@Query() { email, page }: EmailQuery) {
-    return this.alertsService.findAll(email, page);
+    return this.history.findAll(email, page);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseGuards(ApiKeyGuard)
   @Post('check')
   async triggerCheck(@Body() { productId }: CheckAlertsDto) {
-    return this.alertsService.checkAlerts(productId ? [productId] : undefined);
+    return this.evaluation.checkAlerts(productId ? [productId] : undefined);
   }
 
   @UseGuards(ApiKeyGuard)
   @Get('history')
   async getHistory(@Query() { email, page }: EmailQuery) {
-    return this.alertsService.getNotificationHistory(email, page);
+    return this.history.getNotificationHistory(email, page);
   }
 }
