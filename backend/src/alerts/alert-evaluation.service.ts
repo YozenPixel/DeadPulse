@@ -218,6 +218,7 @@ export class AlertEvaluationService {
     const offers = await this.prisma.offer.findMany({ where: { productId } });
     return bestPriceSeries(
       await withRecentPrices(this.prisma, offers, MAX_LIST_PRICE_POINTS),
+      MAX_LIST_PRICE_POINTS,
     );
   }
 
@@ -259,7 +260,7 @@ export class AlertEvaluationService {
         MAX_LIST_PRICE_POINTS,
       );
       for (const { name, offers } of priced) {
-        const drop = latestDrop(bestPriceSeries(offers));
+        const drop = latestDrop(bestPriceSeries(offers, MAX_LIST_PRICE_POINTS));
         if (drop && (!newest || drop.date > newest.date)) {
           newest = { productName: name, ...drop };
         }

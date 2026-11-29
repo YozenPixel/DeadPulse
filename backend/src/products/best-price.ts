@@ -77,7 +77,10 @@ export async function productsWithRecentPrices<
  * last price until it reports a new one or goes stale. With a single merchant,
  * this is simply its price history.
  */
-export function bestPriceSeries(offers: OfferPrices[]): PricePointAt[] {
+export function bestPriceSeries(
+  offers: OfferPrices[],
+  window = Infinity,
+): PricePointAt[] {
   const events = offers
     .flatMap(({ prices }, offer) =>
       prices.map(({ id, price, date }) => ({
@@ -107,7 +110,10 @@ export function bestPriceSeries(offers: OfferPrices[]): PricePointAt[] {
     });
   });
 
-  return series;
+  // When each offer was loaded with its `window` newest prices, only the last
+  // `window` points are exact: before them, a frequently read offer is missing
+  // and its arrival would look like a price change
+  return series.slice(Math.max(series.length - window, 0));
 }
 
 /**

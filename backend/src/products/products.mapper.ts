@@ -11,8 +11,7 @@ export function mapProductToDto(
   product: ProductWithPrices,
   maxPoints = Infinity,
 ): ProductContract {
-  const series = bestPriceSeries(product.offers);
-  const sorted = series.slice(Math.max(series.length - maxPoints, 0));
+  const sorted = bestPriceSeries(product.offers, maxPoints);
 
   const latest = sorted[sorted.length - 1];
   const first = sorted[0];

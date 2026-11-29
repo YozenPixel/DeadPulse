@@ -41,6 +41,17 @@ describe('bestPriceSeries', () => {
   });
 });
 
+describe('bestPriceSeries with truncated histories', () => {
+  it('invents no drop where a frequently read offer starts', () => {
+    // Both prices are constant; only the newest three of each were loaded
+    const often = offer([8, 80], [9, 80], [10, 80]);
+    const rarely = offer([1, 100], [4, 100], [7, 100]);
+
+    expect(latestDrop(bestPriceSeries([often, rarely], 3))).toBeNull();
+    expect(bestPriceSeries([often, rarely], 3)).toHaveLength(3);
+  });
+});
+
 describe('latestDrop', () => {
   const drop = (...offers: ReturnType<typeof offer>[]) =>
     latestDrop(bestPriceSeries(offers));
