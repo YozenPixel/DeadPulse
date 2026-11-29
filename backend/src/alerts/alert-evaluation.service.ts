@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { MailerService } from './mailer.service';
+import { OutboxService } from './outbox.service';
 import {
   MAX_LIST_PRICE_POINTS,
   NOTIFICATION_RETENTION_MS,
@@ -12,12 +12,10 @@ import {
   PricePointAt,
   recentPrices,
 } from '../products/best-price';
-import { AlertTokenService } from './alert-token.service';
 
 export interface AlertCheckResult {
   totalEvaluated: number;
   triggeredCount: number;
-  notificationsSent: number;
   triggeredAlerts: Array<{
     alertId: number;
     email: string;
@@ -50,8 +48,7 @@ export class AlertEvaluationService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly mailer: MailerService,
-    private readonly tokens: AlertTokenService,
+    private readonly outbox: OutboxService,
   ) {}
 
   /**
@@ -74,7 +71,6 @@ export class AlertEvaluationService {
     const result: AlertCheckResult = {
       totalEvaluated: 0,
       triggeredCount: 0,
-      notificationsSent: 0,
       triggeredAlerts: [],
     };
     // Each product's prices are read once per run
@@ -135,7 +131,7 @@ export class AlertEvaluationService {
     }
 
     this.logger.log(
-      `Alert evaluation complete: ${result.totalEvaluated} evaluated, ${result.triggeredCount} triggered, ${result.notificationsSent} dispatched.`,
+      `Alert evaluation complete: ${result.totalEvaluated} evaluated, ${result.triggeredCount} triggered.`,
     );
 
     return result;
@@ -155,37 +151,52 @@ export class AlertEvaluationService {
     });
   }
 
+  /** Queues the e-mail; the claim and the queued row are written together. */
   private async notify(
     alert: DueAlert,
     match: PriceMatch,
     result: AlertCheckResult,
   ) {
-    // One e-mail per mailbox and subject per period, whatever the alert count
-    const alreadyTold = await this.prisma.priceAlert.findFirst({
-      where: {
-        emailKey: alert.emailKey,
-        productId: alert.productId,
-        id: { not: alert.id },
-        lastNotifiedAt: {
-          gt: new Date(Date.now() - NOTIFICATION_COOLDOWN_MS),
-        },
-      },
-      select: { id: true },
-    });
-    if (alreadyTold) return;
-
-    // Claim first: only the caller that moves lastNotifiedAt may send
-    const claim = await this.prisma.priceAlert.updateMany({
-      where: { id: alert.id, lastNotifiedAt: alert.lastNotifiedAt },
-      data: { lastNotifiedAt: new Date() },
-    });
-    if (claim.count === 0) return;
-
     const productName = match.productName ?? alert.productName;
     const targetPrice =
       alert.productId !== null && alert.targetPrice
         ? Number(alert.targetPrice)
         : null;
+
+    const queued = await this.prisma.$transaction(async (tx) => {
+      // Serialises the decision for one mailbox, across API instances
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${alert.emailKey}))`;
+
+      // One e-mail per mailbox and subject per period, whatever the alert count
+      const alreadyTold = await tx.priceAlert.findFirst({
+        where: {
+          emailKey: alert.emailKey,
+          productId: alert.productId,
+          id: { not: alert.id },
+          lastNotifiedAt: {
+            gt: new Date(Date.now() - NOTIFICATION_COOLDOWN_MS),
+          },
+        },
+        select: { id: true },
+      });
+      if (alreadyTold) return false;
+
+      // Claim first: only the caller that moves lastNotifiedAt may queue
+      const claim = await tx.priceAlert.updateMany({
+        where: { id: alert.id, lastNotifiedAt: alert.lastNotifiedAt },
+        data: { lastNotifiedAt: new Date() },
+      });
+      if (claim.count === 0) return false;
+
+      await this.outbox.enqueue(tx, alert.id, {
+        kind: 'PRICE_ALERT',
+        productName,
+        currentPrice: match.price,
+        targetPrice,
+      });
+      return true;
+    });
+    if (!queued) return;
 
     result.triggeredCount++;
     result.triggeredAlerts.push({
@@ -194,34 +205,6 @@ export class AlertEvaluationService {
       productName,
       targetPrice,
       currentPrice: match.price,
-    });
-
-    const dispatch = await this.mailer.sendPriceAlertEmail({
-      email: alert.email,
-      productName,
-      currentPrice: match.price,
-      targetPrice,
-      unsubscribeUrl: this.tokens.link(alert.id, 'unsubscribe'),
-    });
-
-    if (!dispatch.success) {
-      // Release the claim so the next run retries
-      await this.prisma.priceAlert.updateMany({
-        where: { id: alert.id },
-        data: { lastNotifiedAt: alert.lastNotifiedAt },
-      });
-      return;
-    }
-
-    result.notificationsSent++;
-    await this.prisma.notificationLog.create({
-      data: {
-        alertId: alert.id,
-        email: alert.email,
-        subject: dispatch.subject,
-        message: `Price drop triggered at ${match.price} EUR (target: ${targetPrice ?? 'N/A'} EUR)`,
-        status: 'SENT',
-      },
     });
   }
 

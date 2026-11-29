@@ -1,0 +1,193 @@
+import {
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { MailerService } from './mailer.service';
+import { AlertTokenService } from './alert-token.service';
+import {
+  MAX_EMAIL_ATTEMPTS,
+  OUTBOX_INTERVAL_MS,
+  OUTBOX_LEASE_MS,
+} from '../common/constants';
+
+/** What an e-mail says. Signed links are added when it is sent. */
+export type OutboxMessage =
+  | { kind: 'CONFIRMATION'; productName: string }
+  | {
+      kind: 'PRICE_ALERT';
+      productName: string;
+      currentPrice: number;
+      targetPrice: number | null;
+    };
+
+const BATCH = 50;
+
+type DueEmail = Prisma.OutboxEmailGetPayload<{
+  include: { alert: { select: { email: true } } };
+}>;
+
+/**
+ * E-mails are written in the same transaction as the decision to send them, then
+ * delivered in the background: no request waits for the mail provider, and a
+ * stopped process loses nothing. Delivery is "at least once".
+ */
+@Injectable()
+export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger(OutboxService.name);
+  private queue: Promise<unknown> = Promise.resolve();
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: MailerService,
+    private readonly tokens: AlertTokenService,
+  ) {}
+
+  onApplicationBootstrap() {
+    this.timer = setInterval(() => {
+      this.deliverDue().catch((error: unknown) =>
+        this.logger.error(`E-mail delivery interrupted: ${String(error)}`),
+      );
+    }, OUTBOX_INTERVAL_MS);
+    this.timer.unref();
+  }
+
+  async onModuleDestroy() {
+    clearInterval(this.timer);
+    await this.queue;
+  }
+
+  async enqueue(
+    tx: Prisma.TransactionClient,
+    alertId: number,
+    { kind, ...payload }: OutboxMessage,
+  ) {
+    await tx.outboxEmail.create({ data: { kind, alertId, payload } });
+  }
+
+  /** Sends what is due. Runs follow each other, never overlap. */
+  deliverDue(): Promise<void> {
+    const run = this.queue.then(() => this.drain());
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async drain() {
+    for (;;) {
+      const due = await this.prisma.outboxEmail.findMany({
+        where: { nextAttemptAt: { lte: new Date() } },
+        orderBy: { id: 'asc' },
+        take: BATCH,
+        include: { alert: { select: { email: true } } },
+      });
+      for (const email of due) await this.deliver(email);
+      if (due.length < BATCH) return;
+    }
+  }
+
+  private async deliver(email: DueEmail) {
+    // Lease the row: another instance reading it now will skip it
+    const claim = await this.prisma.outboxEmail.updateMany({
+      where: { id: email.id, nextAttemptAt: email.nextAttemptAt },
+      data: { nextAttemptAt: new Date(Date.now() + OUTBOX_LEASE_MS) },
+    });
+    if (claim.count === 0) return;
+
+    const message = {
+      kind: email.kind,
+      ...(email.payload as object),
+    } as OutboxMessage;
+
+    let subject: string | undefined;
+    try {
+      subject = await this.send(email, message);
+    } catch (error) {
+      await this.postpone(email, message, error);
+      return;
+    }
+
+    await this.finish(email, message, 'SENT', subject);
+  }
+
+  /** The subject of a price alert; throws when nothing was sent. */
+  private async send(
+    { alertId, alert }: DueEmail,
+    message: OutboxMessage,
+  ): Promise<string | undefined> {
+    const unsubscribeUrl = this.tokens.link(alertId, 'unsubscribe');
+
+    if (message.kind === 'CONFIRMATION') {
+      await this.mailer.sendConfirmationEmail({
+        email: alert.email,
+        productName: message.productName,
+        confirmUrl: this.tokens.link(alertId, 'confirm'),
+        unsubscribeUrl,
+      });
+      return;
+    }
+
+    const dispatch = await this.mailer.sendPriceAlertEmail({
+      email: alert.email,
+      productName: message.productName,
+      currentPrice: message.currentPrice,
+      targetPrice: message.targetPrice,
+      unsubscribeUrl,
+    });
+    if (!dispatch.success) throw new Error('The mailer reported a failure');
+    return dispatch.subject;
+  }
+
+  private async postpone(
+    email: DueEmail,
+    message: OutboxMessage,
+    error: unknown,
+  ) {
+    const attempts = email.attempts + 1;
+    // Error texts of mail providers may quote the address: log the type only
+    const reason = error instanceof Error ? error.name : typeof error;
+    this.logger.warn(
+      `E-mail #${email.id} not sent (${reason}), attempt ${attempts}/${MAX_EMAIL_ATTEMPTS}`,
+    );
+
+    if (attempts >= MAX_EMAIL_ATTEMPTS) {
+      await this.finish(email, message, 'FAILED');
+      return;
+    }
+    await this.prisma.outboxEmail.updateMany({
+      where: { id: email.id },
+      data: {
+        attempts,
+        // 1, 4, 9 then 16 minutes
+        nextAttemptAt: new Date(Date.now() + attempts ** 2 * 60 * 1000),
+      },
+    });
+  }
+
+  /** Removes the row and, for a price alert, records the outcome. */
+  private async finish(
+    { id, alertId, alert }: DueEmail,
+    message: OutboxMessage,
+    status: 'SENT' | 'FAILED',
+    subject = '[DealPulse] Alerte de prix',
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const removed = await tx.outboxEmail.deleteMany({ where: { id } });
+      // Gone already: the owner unsubscribed meanwhile, keep no trace
+      if (removed.count === 0 || message.kind !== 'PRICE_ALERT') return;
+
+      await tx.notificationLog.create({
+        data: {
+          alertId,
+          email: alert.email,
+          subject,
+          message: `Price drop triggered at ${message.currentPrice} EUR (target: ${message.targetPrice ?? 'N/A'} EUR)`,
+          status,
+        },
+      });
+    });
+  }
+}

@@ -1,6 +1,6 @@
 import { AlertSubscriptionService } from './alert-subscription.service';
 import { AlertEvaluationService } from './alert-evaluation.service';
-import { MailerService } from './mailer.service';
+import { OutboxService } from './outbox.service';
 import { AlertTokenService } from './alert-token.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -28,21 +28,11 @@ function createMocks() {
         findUnique: jest.fn().mockResolvedValue({ name: 'iPhone 15' }),
       },
       notificationLog: {
-        create: jest.fn(),
         findMany: jest.fn(),
         deleteMany: jest.fn(),
       },
     },
-    mailer: {
-      sendConfirmationEmail: jest.fn(),
-      sendPriceAlertEmail: jest.fn().mockResolvedValue({
-        success: true,
-        messageId: 'msg-test-123',
-        recipient: 'test@example.com',
-        subject: 'Test Subject',
-        timestamp: new Date().toISOString(),
-      }),
-    },
+    outbox: { enqueue: jest.fn() },
   };
   mocks.prisma.$transaction.mockImplementation(
     (run: (tx: unknown) => unknown) => run(mocks.prisma),
@@ -83,13 +73,12 @@ describe('Alerts', () => {
     mocks = createMocks();
     subscriptions = new AlertSubscriptionService(
       mocks.prisma as unknown as PrismaService,
-      mocks.mailer as unknown as MailerService,
+      mocks.outbox as unknown as OutboxService,
       tokens,
     );
     evaluation = new AlertEvaluationService(
       mocks.prisma as unknown as PrismaService,
-      mocks.mailer as unknown as MailerService,
-      tokens,
+      mocks.outbox as unknown as OutboxService,
     );
   });
 
@@ -128,17 +117,13 @@ describe('Alerts', () => {
 
       const check = await evaluation.checkAlerts();
 
-      expect(check.notificationsSent).toBe(1);
-      expect(mocks.mailer.sendPriceAlertEmail).toHaveBeenCalledWith({
-        email: 'buyer@example.com',
+      expect(check.triggeredCount).toBe(1);
+      expect(mocks.outbox.enqueue).toHaveBeenCalledWith(mocks.prisma, 10, {
+        kind: 'PRICE_ALERT',
         productName: 'MacBook Pro',
         currentPrice: 1850,
         targetPrice: 1900,
-        unsubscribeUrl: expect.stringContaining(
-          '/alerts/unsubscribe?token=',
-        ) as unknown,
       });
-      expect(mocks.prisma.notificationLog.create).toHaveBeenCalledTimes(1);
       expect(mocks.prisma.priceAlert.updateMany).toHaveBeenCalledTimes(1);
     });
 
@@ -149,7 +134,7 @@ describe('Alerts', () => {
       const check = await evaluation.checkAlerts();
 
       expect(check.triggeredCount).toBe(0);
-      expect(mocks.mailer.sendPriceAlertEmail).not.toHaveBeenCalled();
+      expect(mocks.outbox.enqueue).not.toHaveBeenCalled();
     });
 
     it('does not notify twice within 24 hours', async () => {
@@ -167,7 +152,7 @@ describe('Alerts', () => {
       givenAlert();
       mocks.prisma.offer.findMany.mockResolvedValue(offers(90, 100));
 
-      expect((await evaluation.checkAlerts()).notificationsSent).toBe(1);
+      expect((await evaluation.checkAlerts()).triggeredCount).toBe(1);
     });
 
     it('does not notify when the price rises', async () => {
@@ -192,7 +177,7 @@ describe('Alerts', () => {
       targetPrice: 5,
     };
 
-    it('stores a pending alert and e-mails a confirmation link', async () => {
+    it('stores a pending alert and queues its confirmation', async () => {
       mocks.prisma.priceAlert.create.mockResolvedValue({
         id: 3,
         email: request.email,
@@ -206,7 +191,7 @@ describe('Alerts', () => {
           targetPrice: null,
         }) as unknown,
       });
-      expect(mocks.mailer.sendConfirmationEmail).toHaveBeenCalledTimes(1);
+      expect(mocks.outbox.enqueue).toHaveBeenCalledTimes(1);
     });
 
     it('sends nothing past the hourly limit', async () => {
@@ -215,7 +200,7 @@ describe('Alerts', () => {
       await subscriptions.create(request);
 
       expect(mocks.prisma.priceAlert.create).not.toHaveBeenCalled();
-      expect(mocks.mailer.sendConfirmationEmail).not.toHaveBeenCalled();
+      expect(mocks.outbox.enqueue).not.toHaveBeenCalled();
     });
 
     it('activates an alert with a valid token', async () => {
@@ -269,17 +254,7 @@ describe('Alerts', () => {
       mocks.prisma.priceAlert.updateMany.mockResolvedValue({ count: 0 });
 
       expect((await evaluation.checkAlerts()).triggeredCount).toBe(0);
-      expect(mocks.mailer.sendPriceAlertEmail).not.toHaveBeenCalled();
-    });
-
-    it('releases the claim when sending fails', async () => {
-      mocks.mailer.sendPriceAlertEmail.mockResolvedValue({ success: false });
-
-      expect((await evaluation.checkAlerts()).notificationsSent).toBe(0);
-      expect(mocks.prisma.priceAlert.updateMany).toHaveBeenLastCalledWith({
-        where: { id: 10 },
-        data: { lastNotifiedAt: null },
-      });
+      expect(mocks.outbox.enqueue).not.toHaveBeenCalled();
     });
   });
 
@@ -293,7 +268,7 @@ describe('Alerts', () => {
 
       const check = await evaluation.checkAlerts();
 
-      expect(check.notificationsSent).toBe(1);
+      expect(check.triggeredCount).toBe(1);
       expect(check.triggeredAlerts[0].productName).toBe('Dell XPS 13');
     });
 

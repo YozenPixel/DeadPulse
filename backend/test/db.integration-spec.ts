@@ -8,6 +8,7 @@ import { configureApp } from './../src/app.setup';
 import { validateEnvironment } from './../src/common/config/env.validation';
 import { PrismaService } from './../src/prisma/prisma.service';
 import { MailerService } from './../src/alerts/mailer.service';
+import { OutboxService } from './../src/alerts/outbox.service';
 import { AlertTokenService } from './../src/alerts/alert-token.service';
 
 const KEY = 'db-test-key-0123456789';
@@ -149,12 +150,18 @@ describe('API on a real PostgreSQL', () => {
         targetPrice: 90,
       })
       .expect(201);
+    // The request only queued the e-mail
+    expect(confirmationLinks).toHaveLength(0);
+    await app.get(OutboxService).deliverDue();
     const token = tokenOf(confirmationLinks[0]);
     await http().post('/alerts/confirm').send({ token }).expect(200);
 
     await admin(`/products/${product.id}/prices`)
       .send({ price: 80 })
       .expect(201);
+
+    await app.get(OutboxService).deliverDue();
+    expect(await prisma.outboxEmail.count()).toBe(0);
 
     const history = await http()
       .get('/alerts/history')

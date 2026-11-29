@@ -303,6 +303,8 @@ La liste des produits renvoie au plus 60 prix par produit (365 sur la fiche d'un
 
 Une alerte n'est active qu'après **confirmation** : le lien reçu expire après 48 h et une adresse reçoit au plus 3 demandes de confirmation par heure. Chaque email contient un lien de désabonnement qui supprime toutes les alertes de l'adresse. Les alias (`+suffixe`, points Gmail) partagent les mêmes quotas, et une adresse reçoit au plus un email par produit toutes les 24 h. Une alerte générale n'a pas de prix cible.
 
+Aucune requête n'attend l'envoi : chaque email est mis en file (table `OutboxEmail`) dans la même transaction que la décision, puis expédié par l'API toutes les 5 secondes. Un échec est retenté après 1, 4, 9 puis 16 minutes ; au 5e échec l'email est abandonné (statut `FAILED` dans l'historique pour une alerte de prix). La livraison est « au moins une fois » : un arrêt entre l'envoi et son enregistrement peut provoquer un doublon.
+
 L'envoi étant simulé, les liens sont affichés dans la console de l'API hors production. En production, **aucune alerte ne peut être confirmée tant qu'un service d'envoi n'est pas branché** dans `MailerService`.
 
 | Type d'alerte | Notification quand |

@@ -15,6 +15,7 @@ const prisma = {
     run(prisma),
   ),
   product: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+  outboxEmail: { create: jest.fn(), findMany: jest.fn() },
   priceAlert: {
     findFirst: jest.fn(),
     findMany: jest.fn(),

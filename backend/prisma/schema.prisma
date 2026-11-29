@@ -56,11 +56,30 @@ model PriceAlert {
   emailKey       String            @default("")
   /// Set when the owner of the address clicked the confirmation link
   confirmedAt    DateTime?
+  outbox         OutboxEmail[]
 
   @@index([email])
   @@index([emailKey])
   @@index([productId])
   @@index([createdAt])
+}
+
+/// An e-mail waiting to be sent; the row disappears once it is dealt with
+model OutboxEmail {
+  id            Int        @id @default(autoincrement())
+  /// "CONFIRMATION" or "PRICE_ALERT"
+  kind          String
+  alertId       Int
+  /// Unsubscribing deletes the alert, and its pending e-mails with it
+  alert         PriceAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  /// Content only: signed links are created at send time
+  payload       Json
+  attempts      Int        @default(0)
+  nextAttemptAt DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+
+  @@index([nextAttemptAt])
+  @@index([alertId])
 }
 
 model NotificationLog {

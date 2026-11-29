@@ -7,7 +7,7 @@ import {
 import type { AlertResponse } from '@dealpulse/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
-import { MailerService } from './mailer.service';
+import { OutboxService } from './outbox.service';
 import { maskEmail } from '../common/utils/sanitize';
 import {
   MAX_ACTIVE_ALERTS_PER_EMAIL,
@@ -26,7 +26,7 @@ export class AlertSubscriptionService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly mailer: MailerService,
+    private readonly outbox: OutboxService,
     private readonly tokens: AlertTokenService,
   ) {}
 
@@ -62,7 +62,7 @@ export class AlertSubscriptionService {
       productName = product.name;
     }
 
-    const pending = await this.registerPending({
+    await this.registerPending({
       email,
       emailKey: emailKey(email),
       productId,
@@ -70,19 +70,10 @@ export class AlertSubscriptionService {
       targetPrice,
     });
 
-    if (pending) {
-      await this.mailer.sendConfirmationEmail({
-        email: pending.email,
-        productName,
-        confirmUrl: this.tokens.link(pending.id, 'confirm'),
-        unsubscribeUrl: this.tokens.link(pending.id, 'unsubscribe'),
-      });
-    }
-
     return response;
   }
 
-  /** The alert awaiting confirmation, or `null` when nothing must be sent. */
+  /** Stores the pending alert and queues its confirmation, when one is due. */
   private registerPending(data: {
     email: string;
     emailKey: string;
@@ -112,7 +103,7 @@ export class AlertSubscriptionService {
       });
       // Already confirmed, or a link was sent moments ago
       if (existing && (existing.confirmedAt || existing.createdAt > hourAgo)) {
-        return null;
+        return;
       }
 
       const recent = await tx.priceAlert.count({
@@ -130,17 +121,20 @@ export class AlertSubscriptionService {
         confirmed >= MAX_ACTIVE_ALERTS_PER_EMAIL
       ) {
         this.logger.warn(`Alert limit reached for ${maskEmail(data.email)}`);
-        return null;
+        return;
       }
 
       // An old unanswered request gets a fresh link
-      if (existing) {
-        return tx.priceAlert.update({
-          where: { id: existing.id },
-          data: { createdAt: new Date(now) },
-        });
-      }
-      return tx.priceAlert.create({ data });
+      const alert = existing
+        ? await tx.priceAlert.update({
+            where: { id: existing.id },
+            data: { createdAt: new Date(now) },
+          })
+        : await tx.priceAlert.create({ data });
+      await this.outbox.enqueue(tx, alert.id, {
+        kind: 'CONFIRMATION',
+        productName: data.productName,
+      });
     });
   }
 

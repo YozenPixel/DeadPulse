@@ -19,3 +19,8 @@ export const HISTORY_PAGE_SIZE = 50;
 export const NOTIFICATION_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 /** Shorter history in lists: up to 100 products per page. */
 export const MAX_LIST_PRICE_POINTS = 60;
+/** How often queued e-mails are sent. */
+export const OUTBOX_INTERVAL_MS = 5000;
+/** A claimed e-mail is retried after this delay if its sender disappeared. */
+export const OUTBOX_LEASE_MS = 5 * 60 * 1000;
+export const MAX_EMAIL_ATTEMPTS = 5;
