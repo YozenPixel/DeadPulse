@@ -121,6 +121,22 @@ describe('API on a real PostgreSQL', () => {
     ]);
   });
 
+  it('adds nothing when a batch is replayed, even concurrently', async () => {
+    const reading = { sku: 'misc-C', name: 'Item C', date: '2026-04-01' };
+    const send = (price: number) =>
+      admin('/products/ingest')
+        .send([{ ...reading, price }])
+        .expect(201);
+
+    await Promise.all([send(10), send(10), send(10)]);
+    await send(11);
+
+    const prices = await prisma.priceHistory.findMany({
+      where: { offer: { product: { sku: 'misc-C' } } },
+    });
+    expect(prices.map(({ price }) => Number(price))).toEqual([11]);
+  });
+
   it('follows an alert from the request to the unsubscription', async () => {
     const product = await prisma.product.findUniqueOrThrow({
       where: { sku: 'laptops-A' },

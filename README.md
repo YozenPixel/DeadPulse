@@ -293,6 +293,8 @@ Chaque prix appartient à une **offre** : un produit chez un marchand (`merchant
 
 ---
 
+**Rejouer une ingestion** est sans effet pour les éléments datés : un relevé de même offre et de même date est corrigé, pas ajouté. Un élément sans `date` crée un nouveau relevé à chaque envoi. Si l'évaluation des alertes échoue après l'enregistrement des prix, la réponse reste un succès avec `alertsEvaluated: false` : relancez-la avec `POST /alerts/check`.
+
 Les requêtes `POST` exigent `Content-Type: application/json` (envoyez `{}` pour `/alerts/check` sans paramètre). Les dates ingérées sont au format `AAAA-MM-JJ` ou ISO 8601 avec fuseau, ni futures ni antérieures à 2000. Un prix vaut au moins `0.01`.
 
 La liste des produits renvoie au plus 60 prix par produit (365 sur la fiche d'un produit) ; la tendance porte sur les prix renvoyés.

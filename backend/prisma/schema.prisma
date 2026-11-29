@@ -39,7 +39,8 @@ model PriceHistory {
   offerId Int
   offer   Offer    @relation(fields: [offerId], references: [id])
 
-  @@index([offerId, date])
+  /// One reading per offer and instant, so a replayed ingestion adds nothing
+  @@unique([offerId, date])
 }
 
 model PriceAlert {

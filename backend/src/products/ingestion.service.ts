@@ -11,6 +11,8 @@ export interface IngestionResult {
   productsCreated: number;
   pricesRecorded: number;
   alertsTriggered: number;
+  /** `false` when the prices were saved but the alerts could not be checked. */
+  alertsEvaluated: boolean;
 }
 
 @Injectable()
@@ -46,10 +48,10 @@ export class IngestionService {
     });
 
     this.productsService.invalidateCache();
-    const alertResult = await this.alertsService.checkAlerts([productId]);
+    const alerts = await this.evaluateAlerts([productId]);
 
     this.logger.log(
-      `Recorded price ${price} for product #${productId}. Alerts triggered: ${alertResult.triggeredCount}`,
+      `Recorded price ${price} for product #${productId}. Alerts triggered: ${alerts.alertsTriggered}`,
     );
 
     return {
@@ -57,8 +59,28 @@ export class IngestionService {
       productId,
       price: Number(record.price),
       date: record.date,
-      alertsTriggered: alertResult.triggeredCount,
+      ...alerts,
     };
+  }
+
+  /**
+   * The prices are already saved: a failure here must not make the caller send
+   * them again. The next evaluation picks the alerts up.
+   */
+  private async evaluateAlerts(productIds: number[]) {
+    try {
+      const check = await this.alertsService.checkAlerts(productIds);
+      return {
+        alertsTriggered: check.triggeredCount,
+        alertsEvaluated: true,
+      };
+    } catch (error) {
+      this.logger.error(
+        'Prices saved, but the alert evaluation failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+      return { alertsTriggered: 0, alertsEvaluated: false };
+    }
   }
 
   async ingestBatch(items: IngestItemDto[]): Promise<IngestionResult> {
@@ -73,12 +95,15 @@ export class IngestionService {
             where: { sku: item.sku },
           });
           if (!product) {
-            product = await tx.product.create({
-              data: {
+            // Upsert: a concurrent batch may create the same product
+            product = await tx.product.upsert({
+              where: { sku: item.sku },
+              create: {
                 sku: item.sku,
                 name: item.name,
                 category: item.category ?? categoryFromSku(item.sku),
               },
+              update: { sku: item.sku },
             });
             productsCreated++;
           } else if (item.category && item.category !== product.category) {
@@ -100,15 +125,15 @@ export class IngestionService {
               productId_merchant: { productId: product.id, merchant },
             },
             create: { productId: product.id, merchant, ...source },
-            update: source,
+            update: { merchant, ...source },
           });
 
-          await tx.priceHistory.create({
-            data: {
-              offerId: offer.id,
-              price: item.price,
-              date: item.date ? new Date(item.date) : new Date(),
-            },
+          // The same dated reading sent again corrects it instead of adding one
+          const date = item.date ? new Date(item.date) : new Date();
+          await tx.priceHistory.upsert({
+            where: { offerId_date: { offerId: offer.id, date } },
+            create: { offerId: offer.id, price: item.price, date },
+            update: { price: item.price },
           });
           productIds.add(product.id);
         }
@@ -121,7 +146,7 @@ export class IngestionService {
     this.productsService.invalidateCache();
 
     // One evaluation for the whole batch
-    const check = await this.alertsService.checkAlerts([...written.productIds]);
+    const alerts = await this.evaluateAlerts([...written.productIds]);
 
     this.logger.log(
       `Batch ingestion completed: ${items.length} items, ${written.productsCreated} products created.`,
@@ -131,7 +156,7 @@ export class IngestionService {
       processed: items.length,
       productsCreated: written.productsCreated,
       pricesRecorded: items.length,
-      alertsTriggered: check.triggeredCount,
+      ...alerts,
     };
   }
 }
