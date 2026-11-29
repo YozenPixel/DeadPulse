@@ -1,7 +1,7 @@
 import { AppController } from './app.controller';
 
 describe('AppController', () => {
-  it('should return "Hello World!"', () => {
-    expect(new AppController().getHello()).toBe('Hello World!');
+  it('answers "pong" to the health check', () => {
+    expect(new AppController().ping()).toBe('pong');
   });
 });

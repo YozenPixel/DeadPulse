@@ -63,8 +63,12 @@ describe('API security (e2e)', () => {
     });
   });
 
+  it('answers the health check', async () => {
+    await http().get('/ping').expect(200).expect('pong');
+  });
+
   it('sends hardening headers', async () => {
-    const res = await http().get('/').expect(200);
+    const res = await http().get('/ping').expect(200);
     expect(res.headers['content-security-policy']).toContain(
       "default-src 'none'",
     );
@@ -73,8 +77,8 @@ describe('API security (e2e)', () => {
   });
 
   it('grants CORS to the listed origin only', async () => {
-    const ok = await http().get('/').set('Origin', ORIGIN);
-    const ko = await http().get('/').set('Origin', 'http://evil.test');
+    const ok = await http().get('/ping').set('Origin', ORIGIN);
+    const ko = await http().get('/ping').set('Origin', 'http://evil.test');
     expect(ok.headers['access-control-allow-origin']).toBe(ORIGIN);
     expect(ko.headers['access-control-allow-origin']).toBeUndefined();
   });
@@ -148,8 +152,8 @@ describe('API security (e2e)', () => {
   });
 
   it('refuses an unknown Host header (DNS rebinding)', async () => {
-    await http().get('/').set('Host', 'rebind.evil.test').expect(421);
-    await http().get('/').set('Host', 'localhost:4000').expect(200);
+    await http().get('/ping').set('Host', 'rebind.evil.test').expect(421);
+    await http().get('/ping').set('Host', 'localhost:4000').expect(200);
   });
 
   it('does not echo addresses or request bodies', async () => {

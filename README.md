@@ -206,7 +206,7 @@ npm run start:backend     # API sur http://localhost:4000
 npm run start:frontend    # Application sur http://localhost:3000
 ```
 
-Vérification : `http://localhost:4000/products` renvoie la liste des produits, et le tableau de bord (`http://localhost:3000/dashboard`) s'affiche sans bandeau « Showing demo data ».
+Vérification : `http://localhost:4000/ping` répond `pong` (l'API tourne), `http://localhost:4000/products` renvoie la liste des produits, et le tableau de bord (`http://localhost:3000/dashboard`) s'affiche sans bandeau « Showing demo data ».
 
 Le crawler (`crawler-service/`) est une bibliothèque : il n'a pas encore de commande de lancement ni de planification. Il exige un SKU, refuse les adresses non publiques à chaque requête (redirections comprises) et n'envoie la clé admin qu'en HTTPS vers une API distante.
 
@@ -259,6 +259,12 @@ Les listes `GET /alerts` et `GET /alerts/history` sont paginées (`?page=`). L'h
 ---
 
 ## Référence de l'API REST
+
+### Santé
+
+| Méthode | Endpoint | Description | Réponse |
+|---|---|---|---|
+| `GET` | `/ping` | Vérifie que l'API répond (ne teste pas la base de données) | `pong` |
 
 ### Produits (`/products`)
 
