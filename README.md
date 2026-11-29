@@ -271,7 +271,7 @@ Les listes `GET /alerts` et `GET /alerts/history` sont paginées (`?page=`). L'h
 
 | Méthode | Endpoint | Description | Paramètres de requête |
 |---|---|---|---|
-| `GET` | `/products` | Liste paginée des produits avec historique de prix | `page`, `limit`, `search`, `category` |
+| `GET` | `/products` | Liste paginée des produits avec historique de prix | `page`, `limit`, `search` (nom, SKU ou catégorie), `category` |
 | `GET` | `/products/:id` | Détails d'un produit par son identifiant | - |
 | `POST` | `/products/ingest` | Ingestion par lots de prix de produits | Corps JSON : `Array<{ sku, name, price, date?, merchant?, url?, priceSelector?, currency?, category? }>` |
 | `POST` | `/products/:id/prices` | Enregistre un nouveau prix et vérifie les alertes | Corps JSON : `{ price: number, merchant?: string }` |

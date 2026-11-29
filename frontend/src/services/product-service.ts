@@ -60,6 +60,10 @@ export async function fetchProducts(
     }
 
     console.warn('[fetchProducts] API unavailable, using mock fallback.', error);
-    return { products: mockProducts, source: 'mock' };
+    const search = params.search?.toLowerCase() ?? '';
+    const products = mockProducts.filter(({ name, category }) =>
+      `${name} ${category}`.toLowerCase().includes(search),
+    );
+    return { products, source: 'mock' };
   }
 }

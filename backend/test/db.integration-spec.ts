@@ -138,6 +138,17 @@ describe('API on a real PostgreSQL', () => {
     expect(prices.map(({ price }) => Number(price))).toEqual([11]);
   });
 
+  it('searches by name or category, page by page', async () => {
+    const response = await http()
+      .get('/products?search=mobil&limit=1&page=1')
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      products: [{ name: 'Phone B' }],
+      pagination: { total: 1, totalPages: 1 },
+    });
+  });
+
   it('returns the newest points only', async () => {
     const start = Date.UTC(2025, 0, 1);
     await admin('/products/ingest')

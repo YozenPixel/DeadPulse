@@ -47,6 +47,16 @@ describe('product-service', () => {
     vi.unstubAllEnvs();
   });
 
+  it('applies the search to the demo data', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('down')));
+
+    const result = await fetchProducts({ search: 'headphones' });
+
+    expect(result.products.map((product) => product.name)).toEqual([
+      'Sony WH-1000XM5',
+    ]);
+  });
+
   it('falls back to mockProducts when API is unavailable or throws', async () => {
     vi.stubGlobal(
       'fetch',

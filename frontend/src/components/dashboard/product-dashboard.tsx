@@ -1,5 +1,7 @@
-import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { Button } from '@/components/ui/button';
 import { fetchProducts } from '@/services/product-service';
 import { formatPrice, formatTrend, trendLabel } from '@/lib/format';
 import { Search, X } from 'lucide-react';
@@ -25,32 +27,36 @@ function SkeletonCard() {
 }
 
 const gridClassName = 'grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3';
+/** Fills rows of one, two and three cards. */
+const PAGE_SIZE = 12;
 
 export function ProductDashboard() {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchValue] = useState('');
+  const [page, setPage] = useState(1);
+  // One request once typing pauses, not one per key
+  const search = useDebouncedValue(searchQuery.trim(), 300);
+
+  const setSearchQuery = (value: string) => {
+    setSearchValue(value);
+    setPage(1);
+  };
 
   const {
     data,
     isLoading,
     isError,
+    isPlaceholderData,
     refetch,
   } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => fetchProducts({ limit: 100 }),
+    queryKey: ['products', search, page],
+    queryFn: () => fetchProducts({ search, page, limit: PAGE_SIZE }),
+    // The current cards stay on screen while the next ones load
+    placeholderData: keepPreviousData,
   });
 
   const products = data?.products;
+  const totalPages = data?.pagination?.totalPages ?? 1;
   const usingMockData = data?.source === 'mock';
-
-  const filteredProducts = useMemo(() => {
-    if (!products || !searchQuery.trim()) return products;
-    const query = searchQuery.toLowerCase().trim();
-    return products.filter(
-      (product) =>
-        product.name.toLowerCase().includes(query) ||
-        product.category.toLowerCase().includes(query),
-    );
-  }, [products, searchQuery]);
 
   if (isLoading) {
     return (
@@ -125,18 +131,18 @@ export function ProductDashboard() {
         </p>
       )}
 
-      {filteredProducts && filteredProducts.length === 0 ? (
+      {products && products.length === 0 ? (
         <FeedbackPanel
           variant="empty"
-          title={searchQuery ? 'No products found' : 'No products to display yet'}
+          title={search ? 'No products found' : 'No products to display yet'}
           description={
-            searchQuery
+            search
               ? 'Try a different search term or clear the filter.'
               : undefined
           }
           icon={Search}
         >
-          {searchQuery && (
+          {search && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
@@ -147,8 +153,11 @@ export function ProductDashboard() {
           )}
         </FeedbackPanel>
       ) : (
-        <div className={gridClassName}>
-          {filteredProducts?.map((product) => (
+        <div
+          className={`${gridClassName} ${isPlaceholderData ? 'opacity-60' : ''}`}
+          aria-busy={isPlaceholderData}
+        >
+          {products?.map((product) => (
             <Card
               key={product.id}
               className="group transition-all hover:border-blue-200 hover:shadow-md dark:hover:border-blue-800"
@@ -186,6 +195,36 @@ export function ProductDashboard() {
             </Card>
           ))}
         </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav
+          aria-label="Product pages"
+          className="mt-8 flex items-center justify-center gap-4"
+        >
+          <Button
+            variant="outline"
+            className="min-h-11"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Previous
+          </Button>
+          <p
+            className="text-sm text-zinc-600 dark:text-zinc-400"
+            aria-live="polite"
+          >
+            Page {page} of {totalPages}
+          </p>
+          <Button
+            variant="outline"
+            className="min-h-11"
+            disabled={page >= totalPages || isPlaceholderData}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </Button>
+        </nav>
       )}
     </div>
   );
