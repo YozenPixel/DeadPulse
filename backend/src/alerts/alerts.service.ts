@@ -15,8 +15,15 @@ import {
   NOTIFICATION_RETENTION_MS,
   MAX_ACTIVE_ALERTS_PER_EMAIL,
   MAX_CONFIRMATIONS_PER_HOUR,
+  MAX_LIST_PRICE_POINTS,
   PENDING_ALERT_TTL_MS,
 } from '../common/constants';
+import {
+  bestPriceSeries,
+  latestDrop,
+  PricePointAt,
+  recentPrices,
+} from '../products/best-price';
 import { emailKey } from '../common/utils/email-key';
 import { AlertTokenService } from './alert-token.service';
 
@@ -37,11 +44,6 @@ interface PriceMatch {
   price: number;
   /** Set for general alerts, which are not tied to one product. */
   productName?: string;
-}
-
-interface LatestPrice {
-  price: unknown;
-  date: Date;
 }
 
 type DueAlert = Awaited<
@@ -268,7 +270,7 @@ export class AlertsService {
       triggeredAlerts: [],
     };
     // Each product's prices are read once per run
-    const prices = new Map<number, Promise<LatestPrice[]>>();
+    const prices = new Map<number, Promise<PricePointAt[]>>();
     let drops: Awaited<ReturnType<AlertsService['findLatestDrops']>> | null =
       null;
     let cursor = 0;
@@ -308,12 +310,12 @@ export class AlertsService {
           drops ??= await this.findLatestDrops(productIds);
           match = drops.find((drop) => drop.date > since);
         } else {
-          let latest = prices.get(alert.productId);
-          if (!latest) {
-            latest = this.latestPrices(alert.productId);
-            prices.set(alert.productId, latest);
+          let series = prices.get(alert.productId);
+          if (!series) {
+            series = this.priceSeries(alert.productId);
+            prices.set(alert.productId, series);
           }
-          match = this.matchProductAlert(alert, await latest, since);
+          match = this.matchProductAlert(alert, await series, since);
         }
 
         if (match) await this.notify(alert, match, result);
@@ -414,30 +416,30 @@ export class AlertsService {
     });
   }
 
-  private latestPrices(productId: number): Promise<LatestPrice[]> {
-    return this.prisma.priceHistory.findMany({
+  private async priceSeries(productId: number) {
+    const offers = await this.prisma.offer.findMany({
       where: { productId },
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
-      take: 2,
+      ...recentPrices(MAX_LIST_PRICE_POINTS),
     });
+    return bestPriceSeries(offers);
   }
 
   private matchProductAlert(
     alert: { targetPrice: unknown },
-    [latest, previous]: LatestPrice[],
+    series: PricePointAt[],
     since: Date,
   ): PriceMatch | null {
+    const latest = series[series.length - 1];
     if (!latest) return null;
 
-    const price = Number(latest.price);
-
     if (alert.targetPrice !== null) {
-      return price <= Number(alert.targetPrice) ? { price } : null;
+      return latest.price <= Number(alert.targetPrice)
+        ? { price: latest.price }
+        : null;
     }
 
-    const isNewDrop =
-      !!previous && price < Number(previous.price) && latest.date > since;
-    return isNewDrop ? { price } : null;
+    const drop = latestDrop(series);
+    return drop && drop.date > since ? { price: drop.price } : null;
   }
 
   /** Products whose latest price is lower than the one before it. */
@@ -446,22 +448,13 @@ export class AlertsService {
   ): Promise<Array<{ productName: string; price: number; date: Date }>> {
     const products = await this.prisma.product.findMany({
       where: productIds ? { id: { in: productIds } } : {},
-      include: {
-        prices: { orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 2 },
-      },
+      include: { offers: recentPrices(MAX_LIST_PRICE_POINTS) },
     });
 
-    return products.flatMap(({ name, prices: [latest, previous] }) =>
-      latest && previous && Number(latest.price) < Number(previous.price)
-        ? [
-            {
-              productName: name,
-              price: Number(latest.price),
-              date: latest.date,
-            },
-          ]
-        : [],
-    );
+    return products.flatMap(({ name, offers }) => {
+      const drop = latestDrop(bestPriceSeries(offers));
+      return drop ? [{ productName: name, ...drop }] : [];
+    });
   }
 
   async getNotificationHistory(email?: string, page = 1) {

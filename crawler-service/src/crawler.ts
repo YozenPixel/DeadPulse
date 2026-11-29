@@ -1,20 +1,29 @@
 import { chromium } from 'playwright';
-import { parsePrice } from './parse-price';
+import { assertEuro, parsePrice } from './parse-price';
 import { assertPublicUrl, assertSafeApiUrl } from './url-guard';
 import { guardContext, type UrlCheck } from './guard-context';
 
 export interface ScrapeResult {
   sku: string;
   price: number;
-  currency: string;
+  currency: 'EUR';
   name: string;
+  /** Host name of the page: one offer per merchant. */
+  merchant: string;
+  url: string;
 }
+
+const DEFAULT_SELECTOR = '.product-price, [data-price], .price';
 
 export class WebCrawler {
   constructor(private readonly checkUrl: UrlCheck = assertPublicUrl) {}
 
   /** The SKU is required: guessing it from the URL could hit another product. */
-  async scrapeProduct(url: string, sku: string): Promise<ScrapeResult> {
+  async scrapeProduct(
+    url: string,
+    sku: string,
+    selector: string = DEFAULT_SELECTOR,
+  ): Promise<ScrapeResult> {
     if (!sku.trim()) throw new Error('A SKU is required');
     await this.checkUrl(url);
     const browser = await chromium.launch({ headless: true });
@@ -25,11 +34,11 @@ export class WebCrawler {
       const page = await context.newPage();
       await page.goto(url, { waitUntil: 'domcontentloaded' });
 
-      // Selector fallback strategy
-      const priceElement = await page.waitForSelector('.product-price, [data-price], .price', {
+      const priceElement = await page.waitForSelector(selector, {
         timeout: 5000,
       });
       const priceText = await priceElement.innerText();
+      assertEuro(priceText);
       const name = (await page.title()).slice(0, 200) || 'Unknown Product';
 
       return {
@@ -37,6 +46,8 @@ export class WebCrawler {
         price: parsePrice(priceText),
         currency: 'EUR',
         name,
+        merchant: new URL(url).hostname.replace(/^www\./, ''),
+        url,
       };
     } catch (error) {
       console.error(`Error scraping ${url}:`, error);
@@ -50,9 +61,10 @@ export class WebCrawler {
     url: string,
     sku: string,
     apiUrl: string = process.env.API_URL ?? 'http://localhost:4000',
+    selector?: string,
   ) {
     assertSafeApiUrl(apiUrl, Boolean(process.env.ADMIN_API_KEY));
-    const result = await this.scrapeProduct(url, sku);
+    const result = await this.scrapeProduct(url, sku, selector);
     const response = await fetch(`${apiUrl}/products/ingest`, {
       method: 'POST',
       headers: {
@@ -61,13 +73,7 @@ export class WebCrawler {
           ? { 'x-api-key': process.env.ADMIN_API_KEY }
           : {}),
       },
-      body: JSON.stringify([
-        {
-          sku: result.sku,
-          name: result.name,
-          price: result.price,
-        },
-      ]),
+      body: JSON.stringify([{ ...result, priceSelector: selector }]),
     });
 
     if (!response.ok) {

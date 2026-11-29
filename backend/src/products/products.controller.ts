@@ -19,7 +19,11 @@ import { mapProductToDto } from './products.mapper';
 import { FindProductsQuery } from './dto/find-products.query';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { MaxItemsPipe } from '../common/pipes/max-items.pipe';
-import { MAX_INGEST_ITEMS } from '../common/constants';
+import {
+  MAX_INGEST_ITEMS,
+  MAX_LIST_PRICE_POINTS,
+  MAX_PRICE_POINTS,
+} from '../common/constants';
 
 @Controller('products')
 export class ProductsController {
@@ -35,7 +39,9 @@ export class ProductsController {
     const result = await this.productsService.findAll(query);
 
     return {
-      products: result.data.map(mapProductToDto),
+      products: result.data.map((product) =>
+        mapProductToDto(product, MAX_LIST_PRICE_POINTS),
+      ),
       pagination: result.pagination,
     };
   }
@@ -44,7 +50,7 @@ export class ProductsController {
   async findOne(@Param('id', ParseIdPipe) id: number) {
     const product = await this.productsService.findOne(id);
     if (!product) throw new NotFoundException(`Product #${id} not found`);
-    return mapProductToDto(product);
+    return mapProductToDto(product, MAX_PRICE_POINTS);
   }
 
   @UseGuards(ApiKeyGuard)
@@ -67,8 +73,8 @@ export class ProductsController {
   @Post(':id/prices')
   async recordPrice(
     @Param('id', ParseIdPipe) id: number,
-    @Body() { price }: RecordPriceDto,
+    @Body() { price, merchant }: RecordPriceDto,
   ) {
-    return this.ingestionService.recordPrice(id, price);
+    return this.ingestionService.recordPrice(id, price, merchant);
   }
 }

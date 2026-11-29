@@ -10,6 +10,7 @@ const seedProducts = [
   {
     name: 'MacBook Pro 14"',
     sku: 'laptops-MBP14',
+    category: 'Laptops',
     prices: [
       { price: 2100, date: new Date('2026-01-15T00:00:00.000Z') },
       { price: 2050, date: new Date('2026-02-15T00:00:00.000Z') },
@@ -20,6 +21,7 @@ const seedProducts = [
   {
     name: 'Sony WH-1000XM5',
     sku: 'headphones-SONYXM5',
+    category: 'Headphones',
     prices: [
       { price: 320, date: new Date('2026-01-15T00:00:00.000Z') },
       { price: 335, date: new Date('2026-02-15T00:00:00.000Z') },
@@ -30,6 +32,7 @@ const seedProducts = [
   {
     name: 'Dell XPS 13',
     sku: 'laptops-DELLXPS13',
+    category: 'Laptops',
     prices: [
       { price: 1450, date: new Date('2026-01-15T00:00:00.000Z') },
       { price: 1380, date: new Date('2026-02-15T00:00:00.000Z') },
@@ -56,16 +59,14 @@ async function main() {
 
   await prisma.priceAlert.deleteMany();
   await prisma.priceHistory.deleteMany();
+  await prisma.offer.deleteMany();
   await prisma.product.deleteMany();
 
-  for (const product of seedProducts) {
+  for (const { prices, ...product } of seedProducts) {
     await prisma.product.create({
       data: {
-        name: product.name,
-        sku: product.sku,
-        prices: {
-          create: product.prices,
-        },
+        ...product,
+        offers: { create: { prices: { create: prices } } },
       },
     });
   }

@@ -273,8 +273,12 @@ Les listes `GET /alerts` et `GET /alerts/history` sont paginées (`?page=`). L'h
 |---|---|---|---|
 | `GET` | `/products` | Liste paginée des produits avec historique de prix | `page`, `limit`, `search`, `category` |
 | `GET` | `/products/:id` | Détails d'un produit par son identifiant | - |
-| `POST` | `/products/ingest` | Ingestion par lots de prix de produits | Corps JSON : `Array<{ sku, name, price, date? }>` |
-| `POST` | `/products/:id/prices` | Enregistre un nouveau prix et vérifie les alertes | Corps JSON : `{ price: number }` |
+| `POST` | `/products/ingest` | Ingestion par lots de prix de produits | Corps JSON : `Array<{ sku, name, price, date?, merchant?, url?, priceSelector?, currency?, category? }>` |
+| `POST` | `/products/:id/prices` | Enregistre un nouveau prix et vérifie les alertes | Corps JSON : `{ price: number, merchant?: string }` |
+
+### Marchands, prix et catégories
+
+Chaque prix appartient à une **offre** : un produit chez un marchand (`merchant`, `default` si absent), avec son URL et son sélecteur facultatifs. Le prix affiché et les alertes portent sur le **meilleur prix** : le plus bas parmi les marchands, un marchand sans relevé depuis 30 jours n'étant plus compté. Seul l'euro est accepté (`currency: "EUR"`), faute de conversion. La catégorie est celle envoyée à l'ingestion ; sinon elle est déduite à la création du préfixe du SKU (`laptops-X` devient `Laptops`). Le filtre `category` demande le nom exact, sans tenir compte de la casse.
 
 ### Alertes de Prix (`/alerts`)
 
@@ -302,7 +306,7 @@ L'envoi étant simulé, les liens sont affichés dans la console de l'API hors p
 | Type d'alerte | Notification quand |
 |---|---|
 | Produit avec prix cible | Le prix actuel est inférieur ou égal à la cible |
-| Produit sans prix cible | Un nouveau prix est inférieur au précédent |
+| Produit sans prix cible | Le meilleur prix vient de baisser |
 | Générale (`productId: "general"`) | Le prix de n'importe quel produit baisse |
 
 Une même alerte notifie au plus une fois toutes les 24 heures . Passé ce délai, seule une baisse encore d'actualité est signalée. Les emails sont **simulés** : ils sont écrits dans les journaux, pas envoyés.

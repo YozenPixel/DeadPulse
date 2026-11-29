@@ -91,6 +91,36 @@ describe('API on a real PostgreSQL', () => {
     });
   });
 
+  it('shows the lowest price among the merchants of a product', async () => {
+    const reading = { sku: 'phones-B', name: 'Phone B', category: 'Mobiles' };
+    await admin('/products/ingest')
+      .send([
+        { ...reading, merchant: 'first', price: 500, date: '2026-03-01' },
+        {
+          ...reading,
+          merchant: 'second',
+          url: 'https://shop.example/phone-b',
+          price: 450,
+          date: '2026-03-02',
+        },
+        { ...reading, merchant: 'first', price: 480, date: '2026-03-03' },
+      ])
+      .expect(201);
+
+    const response = await http().get('/products?category=mobiles').expect(200);
+    expect(response.body).toMatchObject({
+      products: [{ name: 'Phone B', category: 'Mobiles', price: 450 }],
+    });
+    const offers = await prisma.offer.findMany({
+      where: { product: { sku: 'phones-B' } },
+      orderBy: { merchant: 'asc' },
+    });
+    expect(offers.map(({ merchant, url }) => [merchant, url])).toEqual([
+      ['first', null],
+      ['second', 'https://shop.example/phone-b'],
+    ]);
+  });
+
   it('follows an alert from the request to the unsubscription', async () => {
     const product = await prisma.product.findUniqueOrThrow({
       where: { sku: 'laptops-A' },

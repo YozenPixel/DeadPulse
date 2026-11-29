@@ -142,6 +142,10 @@ describe('API security (e2e)', () => {
     { date: '20260101' },
     { date: '2026-02-30' },
     { date: '9999-12-31' },
+    { currency: 'USD' },
+    { url: 'javascript:alert(1)' },
+    { url: 'file:///etc/passwd' },
+    { merchant: '' },
   ])('rejects the ingested value %o', async (bad) => {
     const item = { sku: 'a', name: 'a', price: 1, ...bad };
     await http()

@@ -1,18 +1,18 @@
 import type { Product as ProductContract } from '@dealpulse/contracts';
-import { PriceHistory, Product } from '@prisma/client';
+import type { Offer, PriceHistory, Product } from '@prisma/client';
+import { bestPriceSeries } from './best-price';
 
-export type ProductWithPrices = Product & { prices: PriceHistory[] };
+export type ProductWithPrices = Product & {
+  offers: Array<Offer & { prices: PriceHistory[] }>;
+};
 
-function categoryFromSku(sku: string): string {
-  const segment = sku.split('-')[0]?.trim();
-  if (!segment) return 'General';
-  return segment.charAt(0).toUpperCase() + segment.slice(1).toLowerCase();
-}
-
-export function mapProductToDto(product: ProductWithPrices): ProductContract {
-  const sorted = [...product.prices].sort(
-    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
-  );
+/** The product as the web application sees it: its best price over time. */
+export function mapProductToDto(
+  product: ProductWithPrices,
+  maxPoints = Infinity,
+): ProductContract {
+  const series = bestPriceSeries(product.offers);
+  const sorted = series.slice(Math.max(series.length - maxPoints, 0));
 
   const latest = sorted[sorted.length - 1];
   const first = sorted[0];
@@ -38,7 +38,7 @@ export function mapProductToDto(product: ProductWithPrices): ProductContract {
   return {
     id: String(product.id),
     name: product.name,
-    category: categoryFromSku(product.sku),
+    category: product.category,
     price,
     trend,
     priceHistory,

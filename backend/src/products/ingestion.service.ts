@@ -3,6 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { ProductsService } from './products.service';
 import { IngestItemDto } from './dto/ingest-item.dto';
+import { categoryFromSku } from './category';
+import { DEFAULT_MERCHANT } from '../common/constants';
 
 export interface IngestionResult {
   processed: number;
@@ -21,7 +23,11 @@ export class IngestionService {
     private readonly productsService: ProductsService,
   ) {}
 
-  async recordPrice(productId: number, price: number, date: Date = new Date()) {
+  async recordPrice(
+    productId: number,
+    price: number,
+    merchant: string = DEFAULT_MERCHANT,
+  ) {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
       select: { id: true },
@@ -30,12 +36,13 @@ export class IngestionService {
       throw new NotFoundException(`Product #${productId} not found`);
     }
 
+    const offer = await this.prisma.offer.upsert({
+      where: { productId_merchant: { productId, merchant } },
+      create: { productId, merchant },
+      update: {},
+    });
     const record = await this.prisma.priceHistory.create({
-      data: {
-        productId,
-        price,
-        date,
-      },
+      data: { offerId: offer.id, price },
     });
 
     this.productsService.invalidateCache();
@@ -67,14 +74,38 @@ export class IngestionService {
           });
           if (!product) {
             product = await tx.product.create({
-              data: { sku: item.sku, name: item.name },
+              data: {
+                sku: item.sku,
+                name: item.name,
+                category: item.category ?? categoryFromSku(item.sku),
+              },
             });
             productsCreated++;
+          } else if (item.category && item.category !== product.category) {
+            await tx.product.update({
+              where: { id: product.id },
+              data: { category: item.category },
+            });
           }
+
+          const merchant = item.merchant ?? DEFAULT_MERCHANT;
+          // Fields the item does not carry keep their stored value
+          const source = {
+            url: item.url,
+            priceSelector: item.priceSelector,
+            currency: item.currency,
+          };
+          const offer = await tx.offer.upsert({
+            where: {
+              productId_merchant: { productId: product.id, merchant },
+            },
+            create: { productId: product.id, merchant, ...source },
+            update: source,
+          });
 
           await tx.priceHistory.create({
             data: {
-              productId: product.id,
+              offerId: offer.id,
               price: item.price,
               date: item.date ? new Date(item.date) : new Date(),
             },

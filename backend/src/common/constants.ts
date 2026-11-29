@@ -3,6 +3,10 @@ export const MAX_ID = 999_999_999;
 export const MIN_PRICE = 0.01;
 export const MAX_PRICE = 1_000_000_000;
 export const MAX_INGEST_ITEMS = 500;
+/** Merchant used when an ingested price names none. */
+export const DEFAULT_MERCHANT = 'default';
+/** No conversion exists: prices in another currency would be compared as euros. */
+export const SUPPORTED_CURRENCIES = ['EUR'];
 export const MAX_ACTIVE_ALERTS_PER_EMAIL = 20;
 /** Unconfirmed alerts and their confirmation links expire after this delay. */
 export const PENDING_ALERT_TTL_MS = 48 * 60 * 60 * 1000;

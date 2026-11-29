@@ -1,3 +1,12 @@
+const OTHER_CURRENCY = /[$£¥₹₩₽]|\b(USD|GBP|CHF|JPY|CNY|CAD|AUD)\b/i;
+
+/** The API compares prices as euros: a visibly different currency is refused. */
+export function assertEuro(text: string): void {
+  if (OTHER_CURRENCY.test(text)) {
+    throw new Error(`Not a price in euros: "${text}"`);
+  }
+}
+
 /**
  * Parses a displayed price such as "1 299,99 €", "1.299,99" or "$1,299.99".
  * Throws instead of guessing 0, which would trigger false price alerts.

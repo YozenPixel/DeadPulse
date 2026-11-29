@@ -7,24 +7,39 @@ datasource db {
 }
 
 model Product {
-  id     Int            @id @default(autoincrement())
-  name   String
-  sku    String         @unique
-  prices PriceHistory[]
+  id       Int     @id @default(autoincrement())
+  name     String
+  sku      String  @unique
+  category String  @default("General")
+  offers   Offer[]
 
   @@index([name])
 }
 
-model PriceHistory {
-  id        Int      @id @default(autoincrement())
-  price     Decimal
-  date      DateTime @default(now())
-  productId Int
-  product   Product  @relation(fields: [productId], references: [id])
+/// Where one merchant sells a product
+model Offer {
+  id            Int            @id @default(autoincrement())
+  productId     Int
+  product       Product        @relation(fields: [productId], references: [id])
+  merchant      String         @default("default")
+  /// Page the price is read from
+  url           String?
+  /// CSS selector of the price on that page, when the default ones miss it
+  priceSelector String?
+  currency      String         @default("EUR")
+  prices        PriceHistory[]
 
-  @@index([productId])
-  @@index([date])
-  @@index([productId, date])
+  @@unique([productId, merchant])
+}
+
+model PriceHistory {
+  id      Int      @id @default(autoincrement())
+  price   Decimal
+  date    DateTime @default(now())
+  offerId Int
+  offer   Offer    @relation(fields: [offerId], references: [id])
+
+  @@index([offerId, date])
 }
 
 model PriceAlert {
