@@ -22,7 +22,8 @@ function createMocks() {
         findUnique: jest.fn(),
         deleteMany: jest.fn(),
       },
-      offer: { findMany: jest.fn() },
+      offer: { findMany: jest.fn().mockResolvedValue([{ id: 1 }]) },
+      $queryRaw: jest.fn(),
       product: {
         findMany: jest.fn(),
         findUnique: jest.fn().mockResolvedValue({ name: 'iPhone 15' }),
@@ -52,15 +53,15 @@ const baseAlert = {
   emailKey: 'buyer@example.com',
 };
 
-/** The offers of a product sold by one merchant. */
-const offers = (latest: number, previous: number, latestAge = 1) => [
-  {
-    id: 1,
-    prices: [
-      { id: 2, price: latest, date: ago(latestAge) },
-      { id: 1, price: previous, date: ago(100) },
-    ],
-  },
+/** Price rows of one offer. */
+const prices = (
+  latest: number,
+  previous: number,
+  latestAge = 1,
+  offerId = 1,
+) => [
+  { id: offerId * 10 + 1, offerId, price: latest, date: ago(latestAge) },
+  { id: offerId * 10, offerId, price: previous, date: ago(100) },
 ];
 
 describe('Alerts', () => {
@@ -113,7 +114,7 @@ describe('Alerts', () => {
   describe('checkAlerts with a target price', () => {
     it('notifies when current price <= targetPrice', async () => {
       givenAlert({ targetPrice: 1900 });
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(1850, 2000));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(1850, 2000));
 
       const check = await evaluation.checkAlerts();
 
@@ -129,7 +130,7 @@ describe('Alerts', () => {
 
     it('does not notify when current price > targetPrice', async () => {
       givenAlert({ targetPrice: 200 });
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(250, 300));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(250, 300));
 
       const check = await evaluation.checkAlerts();
 
@@ -143,28 +144,28 @@ describe('Alerts', () => {
       const check = await evaluation.checkAlerts();
 
       expect(check.triggeredCount).toBe(0);
-      expect(mocks.prisma.offer.findMany).not.toHaveBeenCalled();
+      expect(mocks.prisma.$queryRaw).not.toHaveBeenCalled();
     });
   });
 
   describe('checkAlerts without a target price', () => {
     it('notifies on a new price drop', async () => {
       givenAlert();
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(90, 100));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(90, 100));
 
       expect((await evaluation.checkAlerts()).triggeredCount).toBe(1);
     });
 
     it('does not notify when the price rises', async () => {
       givenAlert();
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(110, 100));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(110, 100));
 
       expect((await evaluation.checkAlerts()).triggeredCount).toBe(0);
     });
 
     it('ignores a drop older than the last notification', async () => {
       givenAlert({ lastNotifiedAt: ago(30) });
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(90, 100, 40));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(90, 100, 40));
 
       expect((await evaluation.checkAlerts()).triggeredCount).toBe(0);
     });
@@ -237,7 +238,7 @@ describe('Alerts', () => {
 
     it('does not repeat an e-mail to the same mailbox', async () => {
       givenAlert({ targetPrice: 1900 });
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(1850, 2000));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(1850, 2000));
       mocks.prisma.priceAlert.findFirst.mockResolvedValue({ id: 11 });
 
       expect((await evaluation.checkAlerts()).triggeredCount).toBe(0);
@@ -247,7 +248,7 @@ describe('Alerts', () => {
   describe('concurrency', () => {
     beforeEach(() => {
       givenAlert({ targetPrice: 1900 });
-      mocks.prisma.offer.findMany.mockResolvedValue(offers(1850, 2000));
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(1850, 2000));
     });
 
     it('does not send when another run claimed the alert', async () => {
@@ -262,8 +263,12 @@ describe('Alerts', () => {
     it('notifies with the name of the product that dropped', async () => {
       givenAlert({ productId: null, productName: 'DealPulse watchlist' });
       mocks.prisma.product.findMany.mockResolvedValue([
-        { name: 'Stable', offers: offers(100, 100) },
-        { name: 'Dell XPS 13', offers: offers(1100, 1200) },
+        { id: 1, name: 'Stable', offers: [{ id: 1 }] },
+        { id: 2, name: 'Dell XPS 13', offers: [{ id: 2 }] },
+      ]);
+      mocks.prisma.$queryRaw.mockResolvedValue([
+        ...prices(100, 100),
+        ...prices(1100, 1200, 1, 2),
       ]);
 
       const check = await evaluation.checkAlerts();
@@ -275,8 +280,9 @@ describe('Alerts', () => {
     it('does not notify when no price dropped', async () => {
       givenAlert({ productId: null });
       mocks.prisma.product.findMany.mockResolvedValue([
-        { name: 'Stable', offers: offers(100, 100) },
+        { id: 1, name: 'Stable', offers: [{ id: 1 }] },
       ]);
+      mocks.prisma.$queryRaw.mockResolvedValue(prices(100, 100));
 
       expect((await evaluation.checkAlerts([1])).triggeredCount).toBe(0);
     });

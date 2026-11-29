@@ -5,7 +5,7 @@ import { MAX_LIST_PRICE_POINTS, MAX_PRICE_POINTS } from '../common/constants';
 import type { Prisma } from '@prisma/client';
 import type { ProductWithPrices } from './products.mapper';
 import type { FindProductsQuery } from './dto/find-products.query';
-import { recentPrices } from './best-price';
+import { productsWithRecentPrices } from './best-price';
 
 export interface PaginatedProductsResult {
   data: ProductWithPrices[];
@@ -50,17 +50,23 @@ export class ProductsService {
       where.category = { equals: category, mode: 'insensitive' };
     }
 
-    const [total, data] = await Promise.all([
+    const [total, products] = await Promise.all([
       this.prisma.product.count({ where }),
       this.prisma.product.findMany({
         where,
-        // Newest points only, so responses stay bounded
-        include: { offers: recentPrices(MAX_LIST_PRICE_POINTS) },
+        include: { offers: true },
         orderBy: { id: 'asc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
     ]);
+
+    // Newest points only, so responses stay bounded
+    const data = await productsWithRecentPrices(
+      this.prisma,
+      products,
+      MAX_LIST_PRICE_POINTS,
+    );
 
     const result: PaginatedProductsResult = {
       data,
@@ -78,10 +84,18 @@ export class ProductsService {
   }
 
   async findOne(id: number): Promise<ProductWithPrices | null> {
-    return this.prisma.product.findUnique({
+    const product = await this.prisma.product.findUnique({
       where: { id },
-      include: { offers: recentPrices(MAX_PRICE_POINTS) },
+      include: { offers: true },
     });
+    if (!product) return null;
+
+    const [result] = await productsWithRecentPrices(
+      this.prisma,
+      [product],
+      MAX_PRICE_POINTS,
+    );
+    return result;
   }
 
   private remember(key: string, data: PaginatedProductsResult, now: number) {

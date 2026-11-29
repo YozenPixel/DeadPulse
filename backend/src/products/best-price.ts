@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { PriceHistory } from '@prisma/client';
 
 /** An offer not seen for this long no longer counts in the best price. */
 export const OFFER_PRICE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -12,11 +13,64 @@ export interface PricePointAt {
   date: Date;
 }
 
-/** The newest prices of each offer: what every price computation reads. */
-export const recentPrices = (take: number) =>
-  ({
-    include: { prices: { orderBy: [{ date: 'desc' }, { id: 'desc' }], take } },
-  }) satisfies Prisma.OfferDefaultArgs;
+/**
+ * Adds the newest prices of each offer: what every price computation reads.
+ * Prisma applies a nested `take` after loading every row, so the limit is
+ * written in SQL: each offer reads at most `take` entries of its index.
+ */
+export async function withRecentPrices<T extends { id: number }>(
+  db: Prisma.TransactionClient,
+  offers: T[],
+  take: number,
+): Promise<Array<T & { prices: PriceHistory[] }>> {
+  if (offers.length === 0) return [];
+
+  const rows = await db.$queryRaw<PriceHistory[]>`
+    SELECT price.*
+    FROM unnest(ARRAY[${Prisma.join(offers.map(({ id }) => id))}]::int[]) AS offer(id)
+    CROSS JOIN LATERAL (
+      SELECT "id", "price", "date", "offerId"
+      FROM "PriceHistory"
+      WHERE "offerId" = offer.id
+      ORDER BY "date" DESC, "id" DESC
+      LIMIT ${take}
+    ) AS price`;
+
+  const byOffer = new Map<number, PriceHistory[]>(
+    offers.map(({ id }) => [id, []]),
+  );
+  for (const row of rows) byOffer.get(row.offerId)?.push(row);
+  return offers.map((offer) => ({
+    ...offer,
+    prices: byOffer.get(offer.id) ?? [],
+  }));
+}
+
+/** `withRecentPrices` for the offers of several products, in one query. */
+export async function productsWithRecentPrices<
+  P extends { offers: Array<{ id: number }> },
+>(
+  db: Prisma.TransactionClient,
+  products: P[],
+  take: number,
+): Promise<
+  Array<
+    Omit<P, 'offers'> & {
+      offers: Array<P['offers'][number] & { prices: PriceHistory[] }>;
+    }
+  >
+> {
+  const offers = await withRecentPrices(
+    db,
+    products.flatMap((product): P['offers'][number][] => product.offers),
+    take,
+  );
+  const byId = new Map(offers.map((offer) => [offer.id, offer]));
+  return products.map((product) => ({
+    ...product,
+    offers: product.offers.map((offer) => byId.get(offer.id)!),
+  }));
+}
 
 /**
  * The lowest price on offer over time, oldest first. Each merchant keeps its

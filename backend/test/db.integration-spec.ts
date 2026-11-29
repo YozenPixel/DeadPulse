@@ -138,6 +138,60 @@ describe('API on a real PostgreSQL', () => {
     expect(prices.map(({ price }) => Number(price))).toEqual([11]);
   });
 
+  it('returns the newest points only', async () => {
+    const start = Date.UTC(2025, 0, 1);
+    await admin('/products/ingest')
+      .send(
+        Array.from({ length: 70 }, (_, day) => ({
+          sku: 'misc-D',
+          name: 'Item D',
+          price: day + 1,
+          date: new Date(start + day * 86_400_000).toISOString(),
+        })),
+      )
+      .expect(201);
+    const { id } = await prisma.product.findUniqueOrThrow({
+      where: { sku: 'misc-D' },
+    });
+    const history = async (path: string) => {
+      const response = await http().get(path).expect(200);
+      const body = response.body as {
+        priceHistory?: unknown[];
+        products?: Array<{ priceHistory: Array<{ price: number }> }>;
+      };
+      return body;
+    };
+
+    const list = await history('/products?search=Item%20D');
+    expect(list.products?.[0].priceHistory).toHaveLength(60);
+    expect(list.products?.[0].priceHistory[0].price).toBe(11);
+    expect((await history(`/products/${id}`)).priceHistory).toHaveLength(70);
+  });
+
+  it('tells general subscribers about the newest drop', async () => {
+    await http()
+      .post('/alerts')
+      .send({ email: 'watcher@example.com', productId: 'general' })
+      .expect(201);
+    await app.get(OutboxService).deliverDue();
+    const token = tokenOf(confirmationLinks.pop()!);
+    await http().post('/alerts/confirm').send({ token }).expect(200);
+
+    const reading = { sku: 'misc-E', name: 'Item E' };
+    await admin('/products/ingest')
+      .send([{ ...reading, price: 20, date: '2026-01-01' }])
+      .expect(201);
+    const ingestion = await admin('/products/ingest')
+      .send([{ ...reading, price: 15 }])
+      .expect(201);
+
+    expect(ingestion.body).toMatchObject({ alertsTriggered: 1 });
+    const queued = await prisma.outboxEmail.findFirstOrThrow();
+    expect(queued.payload).toMatchObject({ productName: 'Item E' });
+    await prisma.priceAlert.deleteMany();
+    expect(await prisma.outboxEmail.count()).toBe(0);
+  });
+
   it('follows an alert from the request to the unsubscription', async () => {
     const product = await prisma.product.findUniqueOrThrow({
       where: { sku: 'laptops-A' },

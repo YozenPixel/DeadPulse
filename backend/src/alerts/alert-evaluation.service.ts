@@ -10,7 +10,8 @@ import {
   bestPriceSeries,
   latestDrop,
   PricePointAt,
-  recentPrices,
+  productsWithRecentPrices,
+  withRecentPrices,
 } from '../products/best-price';
 
 export interface AlertCheckResult {
@@ -31,10 +32,14 @@ interface PriceMatch {
   productName?: string;
 }
 
+type ProductDrop = PricePointAt & { productName: string };
+
 type DueAlert = Awaited<
   ReturnType<PrismaService['priceAlert']['findMany']>
 >[number];
 
+/** Products read per round trip when looking for the newest drop. */
+const PRODUCT_BATCH = 500;
 /** Alerts loaded per database round trip. */
 const EVALUATION_BATCH = 500;
 /** Minimum delay between two notifications for the same alert. */
@@ -75,9 +80,7 @@ export class AlertEvaluationService {
     };
     // Each product's prices are read once per run
     const prices = new Map<number, Promise<PricePointAt[]>>();
-    let drops: Awaited<
-      ReturnType<AlertEvaluationService['findLatestDrops']>
-    > | null = null;
+    let newestDrop: Promise<ProductDrop | null> | undefined;
     let cursor = 0;
     await this.purgeExpired();
 
@@ -112,8 +115,11 @@ export class AlertEvaluationService {
           alert.lastNotifiedAt ?? alert.confirmedAt ?? alert.createdAt;
         let match: PriceMatch | null | undefined;
         if (alert.productId === null) {
-          drops ??= await this.findLatestDrops(productIds);
-          match = drops.find((drop) => drop.date > since);
+          // An alert fires on any drop newer than its last news: if one
+          // exists, the newest drop is one
+          newestDrop ??= this.findNewestDrop(productIds);
+          const drop = await newestDrop;
+          match = drop && drop.date > since ? drop : null;
         } else {
           let series = prices.get(alert.productId);
           if (!series) {
@@ -209,11 +215,10 @@ export class AlertEvaluationService {
   }
 
   private async priceSeries(productId: number) {
-    const offers = await this.prisma.offer.findMany({
-      where: { productId },
-      ...recentPrices(MAX_LIST_PRICE_POINTS),
-    });
-    return bestPriceSeries(offers);
+    const offers = await this.prisma.offer.findMany({ where: { productId } });
+    return bestPriceSeries(
+      await withRecentPrices(this.prisma, offers, MAX_LIST_PRICE_POINTS),
+    );
   }
 
   private matchProductAlert(
@@ -234,18 +239,34 @@ export class AlertEvaluationService {
     return drop && drop.date > since ? { price: drop.price } : null;
   }
 
-  /** Products whose latest price is lower than the one before it. */
-  private async findLatestDrops(
-    productIds?: number[],
-  ): Promise<Array<{ productName: string; price: number; date: Date }>> {
-    const products = await this.prisma.product.findMany({
-      where: productIds ? { id: { in: productIds } } : {},
-      include: { offers: recentPrices(MAX_LIST_PRICE_POINTS) },
-    });
+  /** The most recent price drop of the catalogue, read in bounded batches. */
+  private async findNewestDrop(productIds?: number[]) {
+    let newest: ProductDrop | null = null;
+    let cursor = 0;
 
-    return products.flatMap(({ name, offers }) => {
-      const drop = latestDrop(bestPriceSeries(offers));
-      return drop ? [{ productName: name, ...drop }] : [];
-    });
+    for (;;) {
+      const products = await this.prisma.product.findMany({
+        where: {
+          id: { gt: cursor, ...(productIds ? { in: productIds } : {}) },
+        },
+        orderBy: { id: 'asc' },
+        take: PRODUCT_BATCH,
+        include: { offers: true },
+      });
+      const priced = await productsWithRecentPrices(
+        this.prisma,
+        products,
+        MAX_LIST_PRICE_POINTS,
+      );
+      for (const { name, offers } of priced) {
+        const drop = latestDrop(bestPriceSeries(offers));
+        if (drop && (!newest || drop.date > newest.date)) {
+          newest = { productName: name, ...drop };
+        }
+      }
+
+      if (products.length < PRODUCT_BATCH) return newest;
+      cursor = products[products.length - 1].id;
+    }
   }
 }
