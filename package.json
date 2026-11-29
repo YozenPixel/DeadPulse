@@ -4,8 +4,7 @@
   "workspaces": [
     "frontend",
     "backend",
-    "crawler-service",
-    "analytics-service"
+    "crawler-service"
   ],
   "scripts": {
     "install:all": "npm install",
