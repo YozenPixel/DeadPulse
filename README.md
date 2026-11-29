@@ -254,7 +254,7 @@ Les listes `GET /alerts` et `GET /alerts/history` sont paginées (`?page=`). L'h
 | `ECONNREFUSED` sur le port 5432 | PostgreSQL arrêté |
 | `Cannot find module '.prisma/client'` ou types Prisma manquants | `npm run db:generate` |
 | `Configuration validation failed` | Variable invalide dans `backend/.env` (nommée dans le message) |
-| Bandeau « Showing demo data » | API arrêtée ou `VITE_API_URL` incorrecte |
+| Bandeau « Showing demo data » (développement) ou « Failed to load products » (version compilée) | API arrêtée ou `VITE_API_URL` incorrecte |
 | Erreur CORS dans le navigateur | Ajouter l'adresse du frontend à `CORS_ORIGIN` |
 
 ---

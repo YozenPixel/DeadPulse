@@ -54,7 +54,8 @@ export async function fetchProducts(
       pagination: data.pagination,
     };
   } catch (error) {
-    if (error instanceof ProductFetchError) {
+    // Invented prices are a development aid: visitors must get the error
+    if (error instanceof ProductFetchError || !import.meta.env.DEV) {
       throw error;
     }
 

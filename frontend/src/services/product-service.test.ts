@@ -36,6 +36,17 @@ describe('product-service', () => {
     expect(result.products).toEqual(fakeApiProducts);
   });
 
+  it('never shows demo data outside development', async () => {
+    vi.stubEnv('DEV', false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new TypeError('Server unreachable')),
+    );
+
+    await expect(fetchProducts()).rejects.toThrow('Server unreachable');
+    vi.unstubAllEnvs();
+  });
+
   it('falls back to mockProducts when API is unavailable or throws', async () => {
     vi.stubGlobal(
       'fetch',
