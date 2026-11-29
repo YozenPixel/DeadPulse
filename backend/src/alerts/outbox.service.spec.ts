@@ -16,7 +16,7 @@ const queued = (attempts = 0) => ({
   attempts,
   nextAttemptAt: new Date(0),
   createdAt: new Date(0),
-  alert: { email: 'buyer@example.com' },
+  alert: { email: 'buyer@example.com', emailKey: 'buyer@example.com' },
 });
 
 describe('OutboxService', () => {
@@ -29,6 +29,7 @@ describe('OutboxService', () => {
       updateMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    $executeRaw: jest.fn(),
     notificationLog: { create: jest.fn() },
     priceAlert: { updateMany: jest.fn() },
   };

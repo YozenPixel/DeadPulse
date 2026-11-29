@@ -29,7 +29,7 @@ export type OutboxMessage =
 const BATCH = 50;
 
 type DueEmail = Prisma.OutboxEmailGetPayload<{
-  include: { alert: { select: { email: true } } };
+  include: { alert: { select: { email: true; emailKey: true } } };
 }>;
 
 /**
@@ -84,7 +84,7 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
         where: { nextAttemptAt: { lte: new Date() } },
         orderBy: { id: 'asc' },
         take: BATCH,
-        include: { alert: { select: { email: true } } },
+        include: { alert: { select: { email: true, emailKey: true } } },
       });
       for (const email of due) await this.deliver(email);
       if (due.length < BATCH) return;
@@ -180,6 +180,8 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     subject = '[DealPulse] Alerte de prix',
   ) {
     await this.prisma.$transaction(async (tx) => {
+      // Unsubscribing takes the same lock: it runs entirely before or after
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${alert.emailKey}))`;
       const removed = await tx.outboxEmail.deleteMany({ where: { id } });
       // Gone already: the owner unsubscribed meanwhile, keep no trace
       if (removed.count === 0 || message.kind !== 'PRICE_ALERT') return;

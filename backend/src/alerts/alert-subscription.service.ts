@@ -169,18 +169,22 @@ export class AlertSubscriptionService {
     const id = this.tokens.verify(token, 'unsubscribe');
     if (id === null) throw new BadRequestException('Invalid link');
 
-    const alert = await this.prisma.priceAlert.findUnique({ where: { id } });
-    if (alert) {
+    await this.prisma.$transaction(async (tx) => {
+      const alert = await tx.priceAlert.findUnique({ where: { id } });
+      if (!alert) return;
+
+      // No e-mail of this mailbox can be recorded between the two deletions
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${alert.emailKey}))`;
       const mailbox = { emailKey: alert.emailKey };
-      const addresses = await this.prisma.priceAlert.findMany({
+      const addresses = await tx.priceAlert.findMany({
         where: mailbox,
         select: { email: true },
       });
-      await this.prisma.notificationLog.deleteMany({
+      await tx.notificationLog.deleteMany({
         where: { email: { in: addresses.map((a) => a.email) } },
       });
-      await this.prisma.priceAlert.deleteMany({ where: mailbox });
-    }
+      await tx.priceAlert.deleteMany({ where: mailbox });
+    });
 
     return { ok: true, message: 'You will receive no further alerts.' };
   }
