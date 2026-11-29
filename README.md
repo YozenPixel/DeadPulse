@@ -338,9 +338,19 @@ npm run test:e2e
 # Créez-la d'abord, puis définissez TEST_DATABASE_URL.
 npm run test:db
 
+# Typage et lint sans correction automatique (ce que vérifie la CI)
+npm run typecheck
+npm run lint:check
+
 # Linting (frontend et backend)
 npm run lint:all
 ```
+
+---
+
+## Intégration continue
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) s'exécute sur chaque pull request et sur `main` : installation, lint, typage, build, tous les tests, migrations sur un PostgreSQL 16 vide, concordance avec `schema.prisma`, seed et `npm audit`.
 
 ---
 

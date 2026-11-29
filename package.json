@@ -25,7 +25,9 @@
     "db:seed": "npm run db:seed --workspace=backend",
     "db:generate": "npm run db:generate --workspace=backend",
     "test:crawler": "npm run test --workspace=crawler-service",
-    "test:db": "npm run test:db --workspace=backend"
+    "test:db": "npm run test:db --workspace=backend",
+    "lint:check": "npm run lint:check --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "overrides": {
     "effect": "^3.22.5",
