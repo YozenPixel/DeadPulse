@@ -6,12 +6,6 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id    Int     @id @default(autoincrement())
-  email String  @unique
-  name  String?
-}
-
 model Product {
   id     Int            @id @default(autoincrement())
   name   String
@@ -41,7 +35,6 @@ model PriceAlert {
   targetPrice    Decimal?
   createdAt      DateTime          @default(now())
   lastNotifiedAt DateTime?
-  isActive       Boolean           @default(true)
   notifications  NotificationLog[]
   /// Canonical address, used for per-mailbox quotas
   emailKey       String            @default("")

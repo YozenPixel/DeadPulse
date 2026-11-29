@@ -59,7 +59,6 @@ const baseAlert = {
   lastNotifiedAt: null as Date | null,
   confirmedAt: ago(48) as Date | null,
   emailKey: 'buyer@example.com',
-  isActive: true,
 };
 
 const prices = (latest: number, previous: number, latestAge = 1) => [

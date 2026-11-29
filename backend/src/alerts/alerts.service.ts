@@ -177,7 +177,7 @@ export class AlertsService {
           data: { createdAt: new Date(now) },
         });
       }
-      return tx.priceAlert.create({ data: { ...data, isActive: true } });
+      return tx.priceAlert.create({ data });
     });
   }
 
@@ -277,7 +277,6 @@ export class AlertsService {
     for (;;) {
       const alerts = await this.prisma.priceAlert.findMany({
         where: {
-          isActive: true,
           confirmedAt: { not: null },
           id: { gt: cursor },
           AND: [
