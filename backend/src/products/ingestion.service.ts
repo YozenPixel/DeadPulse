@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlertEvaluationService } from '../alerts/alert-evaluation.service';
 import { ProductsService } from './products.service';
+import type { Prisma } from '@prisma/client';
 import { IngestItemDto } from './dto/ingest-item.dto';
 import { categoryFromSku } from './category';
 import { DEFAULT_MERCHANT } from '../common/constants';
@@ -38,6 +39,7 @@ export class IngestionService {
       throw new NotFoundException(`Product #${productId} not found`);
     }
 
+    await this.adoptDefaultOffer(this.prisma, productId, merchant);
     const offer = await this.prisma.offer.upsert({
       where: { productId_merchant: { productId, merchant } },
       create: { productId, merchant },
@@ -61,6 +63,28 @@ export class IngestionService {
       date: record.date,
       ...alerts,
     };
+  }
+
+  /**
+   * Prices recorded without a merchant belong to the first one that is named.
+   * Kept apart, their last value would stay the "best price" for a month.
+   */
+  private async adoptDefaultOffer(
+    db: Prisma.TransactionClient,
+    productId: number,
+    merchant: string,
+  ) {
+    if (merchant === DEFAULT_MERCHANT) return;
+
+    await db.offer.updateMany({
+      where: {
+        productId,
+        merchant: DEFAULT_MERCHANT,
+        // Only while no merchant has been named for this product
+        product: { offers: { every: { merchant: DEFAULT_MERCHANT } } },
+      },
+      data: { merchant },
+    });
   }
 
   /**
@@ -114,6 +138,8 @@ export class IngestionService {
           }
 
           const merchant = item.merchant ?? DEFAULT_MERCHANT;
+          await this.adoptDefaultOffer(tx, product.id, merchant);
+
           // Fields the item does not carry keep their stored value
           const source = {
             url: item.url,

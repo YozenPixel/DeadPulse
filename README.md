@@ -278,7 +278,7 @@ Les listes `GET /alerts` et `GET /alerts/history` sont paginées (`?page=`). L'h
 
 ### Marchands, prix et catégories
 
-Chaque prix appartient à une **offre** : un produit chez un marchand (`merchant`, `default` si absent), avec son URL et son sélecteur facultatifs. Le prix affiché et les alertes portent sur le **meilleur prix** : le plus bas parmi les marchands, un marchand sans relevé depuis 30 jours n'étant plus compté. Seul l'euro est accepté (`currency: "EUR"`), faute de conversion. La catégorie est celle envoyée à l'ingestion ; sinon elle est déduite à la création du préfixe du SKU (`laptops-X` devient `Laptops`). Le filtre `category` demande le nom exact, sans tenir compte de la casse.
+Chaque prix appartient à une **offre** : un produit chez un marchand (`merchant`, `default` si absent), avec son URL et son sélecteur facultatifs. Le premier marchand nommé d'un produit reprend l'historique de l'offre `default`. Le prix affiché et les alertes portent sur le **meilleur prix** : le plus bas parmi les marchands, un marchand sans relevé depuis 30 jours n'étant plus compté. Seul l'euro est accepté (`currency: "EUR"`), faute de conversion. La catégorie est celle envoyée à l'ingestion ; sinon elle est déduite à la création du préfixe du SKU (`laptops-X` devient `Laptops`). Le filtre `category` demande le nom exact, sans tenir compte de la casse.
 
 ### Alertes de Prix (`/alerts`)
 

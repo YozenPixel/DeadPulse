@@ -138,6 +138,30 @@ describe('API on a real PostgreSQL', () => {
     expect(prices.map(({ price }) => Number(price))).toEqual([11]);
   });
 
+  it('gives the unnamed history to the first named merchant', async () => {
+    const reading = { sku: 'misc-F', name: 'Item F' };
+    await admin('/products/ingest')
+      .send([{ ...reading, price: 80, date: '2026-05-01' }])
+      .expect(201);
+    await admin('/products/ingest')
+      .send([
+        { ...reading, merchant: 'shop', price: 100, date: '2026-05-02' },
+        { ...reading, merchant: 'other', price: 120, date: '2026-05-03' },
+      ])
+      .expect(201);
+
+    const product = await prisma.product.findUniqueOrThrow({
+      where: { sku: 'misc-F' },
+      include: { offers: { orderBy: { merchant: 'asc' } } },
+    });
+    expect(product.offers.map(({ merchant }) => merchant)).toEqual([
+      'other',
+      'shop',
+    ]);
+    const response = await http().get(`/products/${product.id}`).expect(200);
+    expect(response.body).toMatchObject({ price: 100 });
+  });
+
   it('searches by name or category, page by page', async () => {
     const response = await http()
       .get('/products?search=mobil&limit=1&page=1')
