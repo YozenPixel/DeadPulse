@@ -124,6 +124,7 @@ describe('Alerts', () => {
         productName: 'MacBook Pro',
         currentPrice: 1850,
         targetPrice: 1900,
+        previousNotifiedAt: null,
       });
       expect(mocks.prisma.priceAlert.updateMany).toHaveBeenCalledTimes(1);
     });

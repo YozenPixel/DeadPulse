@@ -199,6 +199,7 @@ export class AlertEvaluationService {
         productName,
         currentPrice: match.price,
         targetPrice,
+        previousNotifiedAt: alert.lastNotifiedAt?.toISOString() ?? null,
       });
       return true;
     });

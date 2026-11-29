@@ -22,6 +22,8 @@ export type OutboxMessage =
       productName: string;
       currentPrice: number;
       targetPrice: number | null;
+      /** The alert's `lastNotifiedAt` before this e-mail, restored on failure. */
+      previousNotifiedAt: string | null;
     };
 
 const BATCH = 50;
@@ -167,7 +169,10 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
     });
   }
 
-  /** Removes the row and, for a price alert, records the outcome. */
+  /**
+   * Removes the row and, for a price alert, records the outcome. An abandoned
+   * alert is released, so a later evaluation tries again.
+   */
   private async finish(
     { id, alertId, alert }: DueEmail,
     message: OutboxMessage,
@@ -188,6 +193,16 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
           status,
         },
       });
+      if (status === 'FAILED') {
+        await tx.priceAlert.updateMany({
+          where: { id: alertId },
+          data: {
+            lastNotifiedAt: message.previousNotifiedAt
+              ? new Date(message.previousNotifiedAt)
+              : null,
+          },
+        });
+      }
     });
   }
 }

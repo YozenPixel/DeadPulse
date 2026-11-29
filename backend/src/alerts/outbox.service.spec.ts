@@ -7,7 +7,12 @@ const queued = (attempts = 0) => ({
   id: 5,
   kind: 'PRICE_ALERT',
   alertId: 10,
-  payload: { productName: 'Phone', currentPrice: 90, targetPrice: 100 },
+  payload: {
+    productName: 'Phone',
+    currentPrice: 90,
+    targetPrice: 100,
+    previousNotifiedAt: null,
+  },
   attempts,
   nextAttemptAt: new Date(0),
   createdAt: new Date(0),
@@ -25,6 +30,7 @@ describe('OutboxService', () => {
       deleteMany: jest.fn(),
     },
     notificationLog: { create: jest.fn() },
+    priceAlert: { updateMany: jest.fn() },
   };
   const mailer = { sendPriceAlertEmail: jest.fn() };
   const outbox = new OutboxService(
@@ -98,6 +104,11 @@ describe('OutboxService', () => {
     expect(prisma.notificationLog.create).toHaveBeenCalledWith(
       logged('FAILED'),
     );
+    // Released: a later evaluation may notify again
+    expect(prisma.priceAlert.updateMany).toHaveBeenCalledWith({
+      where: { id: 10 },
+      data: { lastNotifiedAt: null },
+    });
   });
 
   it('records nothing when the owner unsubscribed meanwhile', async () => {
