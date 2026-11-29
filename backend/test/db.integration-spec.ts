@@ -152,10 +152,6 @@ describe('API on a real PostgreSQL', () => {
     for (let round = 0; round < 3; round++) {
       await Promise.all([send(batch), send([...batch].reverse())]);
     }
-    await prisma.product.updateMany({
-      where: { sku: { startsWith: 'lock-' } },
-      data: { name: 'Lock' },
-    });
   }, 30_000);
 
   it('gives the unnamed history to the first named merchant', async () => {

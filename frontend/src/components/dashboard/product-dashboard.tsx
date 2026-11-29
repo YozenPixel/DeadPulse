@@ -71,20 +71,6 @@ export function ProductDashboard() {
     );
   }
 
-  if (isError) {
-    return (
-      <div className="p-6">
-        <FeedbackPanel
-          variant="error"
-          title="Failed to load products"
-          description="There was an error fetching the product data. Please try again."
-          actionLabel="Retry"
-          onAction={() => refetch()}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="p-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -102,6 +88,7 @@ export function ProductDashboard() {
           <Input
             id="product-search"
             type="search"
+            maxLength={100}
             placeholder="Search by name or category..."
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
@@ -131,7 +118,16 @@ export function ProductDashboard() {
         </p>
       )}
 
-      {products && products.length === 0 ? (
+      {isError ? (
+        // The search field stays usable: another query may succeed
+        <FeedbackPanel
+          variant="error"
+          title="Failed to load products"
+          description="There was an error fetching the product data. Please try again."
+          actionLabel="Retry"
+          onAction={() => refetch()}
+        />
+      ) : products && products.length === 0 ? (
         <FeedbackPanel
           variant="empty"
           title={search ? 'No products found' : 'No products to display yet'}
