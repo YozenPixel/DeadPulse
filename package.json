@@ -23,7 +23,8 @@
     "db:deploy": "npm run db:deploy --workspace=backend",
     "db:seed": "npm run db:seed --workspace=backend",
     "db:generate": "npm run db:generate --workspace=backend",
-    "test:crawler": "npm run test --workspace=crawler-service"
+    "test:crawler": "npm run test --workspace=crawler-service",
+    "test:db": "npm run test:db --workspace=backend"
   },
   "overrides": {
     "effect": "^3.22.5",

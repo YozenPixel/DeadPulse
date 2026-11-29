@@ -325,6 +325,10 @@ npm run test:frontend
 # Test de bout en bout du backend
 npm run test:e2e
 
+# Tests sur un vrai PostgreSQL : la base est VIDÉE, son nom doit finir par _test.
+# Créez-la d'abord, puis définissez TEST_DATABASE_URL.
+npm run test:db
+
 # Linting (frontend et backend)
 npm run lint:all
 ```
