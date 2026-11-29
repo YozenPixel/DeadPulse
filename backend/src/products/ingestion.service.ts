@@ -16,6 +16,16 @@ export interface IngestionResult {
   alertsEvaluated: boolean;
 }
 
+/**
+ * Every batch locks the rows in the same order, so two of them cannot wait for
+ * each other. The sort is stable: repeated readings keep their order.
+ */
+function lockOrder(items: IngestItemDto[]) {
+  const key = ({ sku, merchant = DEFAULT_MERCHANT }: IngestItemDto) =>
+    JSON.stringify([sku, merchant]);
+  return [...items].sort((a, b) => key(a).localeCompare(key(b)));
+}
+
 @Injectable()
 export class IngestionService {
   private readonly logger = new Logger(IngestionService.name);
@@ -114,7 +124,7 @@ export class IngestionService {
         let productsCreated = 0;
         const productIds = new Set<number>();
 
-        for (const item of items) {
+        for (const item of lockOrder(items)) {
           let product = await tx.product.findUnique({
             where: { sku: item.sku },
           });

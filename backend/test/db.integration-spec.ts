@@ -138,6 +138,26 @@ describe('API on a real PostgreSQL', () => {
     expect(prices.map(({ price }) => Number(price))).toEqual([11]);
   });
 
+  it('accepts concurrent batches listing products in opposite orders', async () => {
+    const batch = Array.from({ length: 40 }, (_, i) => ({
+      sku: `lock-${i}`,
+      name: `Lock ${i}`,
+      price: 10,
+      date: '2026-06-01',
+    }));
+    const send = (items: typeof batch) =>
+      admin('/products/ingest').send(items).expect(201);
+    await send(batch);
+
+    for (let round = 0; round < 3; round++) {
+      await Promise.all([send(batch), send([...batch].reverse())]);
+    }
+    await prisma.product.updateMany({
+      where: { sku: { startsWith: 'lock-' } },
+      data: { name: 'Lock' },
+    });
+  }, 30_000);
+
   it('gives the unnamed history to the first named merchant', async () => {
     const reading = { sku: 'misc-F', name: 'Item F' };
     await admin('/products/ingest')
