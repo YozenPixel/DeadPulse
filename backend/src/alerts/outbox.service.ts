@@ -42,6 +42,8 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(OutboxService.name);
   private queue: Promise<unknown> = Promise.resolve();
   private timer?: NodeJS.Timeout;
+  private busy = false;
+  private stopping = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -51,6 +53,8 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
 
   onApplicationBootstrap() {
     this.timer = setInterval(() => {
+      // A long run is not followed by a backlog of waiting ones
+      if (this.busy) return;
       this.deliverDue().catch((error: unknown) =>
         this.logger.error(`E-mail delivery interrupted: ${String(error)}`),
       );
@@ -59,6 +63,8 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    // Finish the e-mail in progress only: the rest stays queued
+    this.stopping = true;
     clearInterval(this.timer);
     await this.queue;
   }
@@ -79,14 +85,26 @@ export class OutboxService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async drain() {
-    for (;;) {
+    this.busy = true;
+    try {
+      await this.sendDue();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async sendDue() {
+    while (!this.stopping) {
       const due = await this.prisma.outboxEmail.findMany({
         where: { nextAttemptAt: { lte: new Date() } },
         orderBy: { id: 'asc' },
         take: BATCH,
         include: { alert: { select: { email: true, emailKey: true } } },
       });
-      for (const email of due) await this.deliver(email);
+      for (const email of due) {
+        if (this.stopping) return;
+        await this.deliver(email);
+      }
       if (due.length < BATCH) return;
     }
   }

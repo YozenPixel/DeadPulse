@@ -112,6 +112,25 @@ describe('OutboxService', () => {
     });
   });
 
+  it('stops after the e-mail in progress when the API shuts down', async () => {
+    const stopped = new OutboxService(
+      prisma as unknown as PrismaService,
+      mailer as unknown as MailerService,
+      new AlertTokenService(),
+    );
+    prisma.outboxEmail.findMany.mockResolvedValue([queued(), queued()]);
+    let shutdown: Promise<void> | undefined;
+    mailer.sendPriceAlertEmail.mockImplementation(() => {
+      shutdown = stopped.onModuleDestroy();
+      return Promise.resolve({ success: true, subject: 'Subject' });
+    });
+
+    await stopped.deliverDue();
+    await shutdown;
+
+    expect(mailer.sendPriceAlertEmail).toHaveBeenCalledTimes(1);
+  });
+
   it('records nothing when the owner unsubscribed meanwhile', async () => {
     prisma.outboxEmail.deleteMany.mockResolvedValue({ count: 0 });
 
